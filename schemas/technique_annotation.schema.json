@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/music_role_arranger/technique_annotation.schema.json",
+  "title": "Technique Annotation",
+  "type": "object",
+  "required": ["schema_version", "song_id", "technique_events"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "song_id": {"type": "string"},
+    "technique_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["voice_id", "start", "end", "techniques", "confidence"],
+        "properties": {
+          "voice_id": {"type": "string"},
+          "track_id": {"type": ["string", "null"]},
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "minimum": 0},
+          "techniques": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "LYRICAL_PHRASE",
+                "ARPEGGIO",
+                "BROKEN_CHORD",
+                "BLOCK_CHORD",
+                "ALBERTI_BASS",
+                "SCALE_RUN",
+                "CHROMATIC_RUN",
+                "OCTAVE_DOUBLING",
+                "REPEATED_NOTE",
+                "PEDAL_TONE",
+                "BASS_LINE",
+                "COUNTERPOINT",
+                "ORNAMENT_FIGURE",
+                "FILL",
+                "CADENTIAL_FIGURE",
+                "TREMOLO",
+                "OTHER",
+                "UNKNOWN"
+              ]
+            }
+          },
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "evidence": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
+

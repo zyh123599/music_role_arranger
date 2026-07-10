@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/music_role_arranger/music_analysis.schema.json",
+  "title": "Music Analysis Interchange",
+  "type": "object",
+  "required": ["schema_version", "song_id", "duration", "tracks"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "song_id": {"type": "string"},
+    "audio_path": {"type": ["string", "null"]},
+    "duration": {"type": "number", "minimum": 0},
+    "tempo": {"type": ["number", "null"], "minimum": 0},
+    "time_signature": {"type": ["string", "null"]},
+    "key": {"type": ["string", "null"]},
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "label"],
+        "properties": {
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "minimum": 0},
+          "label": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "beats": {"type": "array", "items": {"type": "number", "minimum": 0}},
+    "bars": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["bar_index", "start", "end"],
+        "properties": {
+          "bar_index": {"type": "integer", "minimum": 1},
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "minimum": 0}
+        },
+        "additionalProperties": true
+      }
+    },
+    "chords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "symbol"],
+        "properties": {
+          "start": {"type": "number", "minimum": 0},
+          "end": {"type": "number", "minimum": 0},
+          "symbol": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["track_id", "name"],
+        "properties": {
+          "track_id": {"type": "string"},
+          "name": {"type": "string"},
+          "instrument": {"type": ["string", "null"]},
+          "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "$defs": {
+    "note": {
+      "type": "object",
+      "required": ["onset", "duration", "pitch"],
+      "properties": {
+        "onset": {"type": "number", "minimum": 0},
+        "duration": {"type": "number", "minimum": 0},
+        "pitch": {"type": "number"},
+        "velocity": {"type": ["number", "null"], "minimum": 0},
+        "voice_id": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
+

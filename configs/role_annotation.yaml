@@ -1,0 +1,39 @@
+schema_version: "1.0.0"
+default_dataset_root: "data/hard_set"
+default_segment_seconds: 4.0
+model_audio_sample_rate: 24000
+roles:
+  - PRIMARY_MELODY
+  - COUNTER_MELODY
+  - ACCOMPANIMENT
+  - BASS
+  - ORNAMENT
+  - FILL_TRANSITION
+  - INNER_VOICE
+  - AMBIGUOUS_NONE
+techniques:
+  - LYRICAL_PHRASE
+  - ARPEGGIO
+  - BROKEN_CHORD
+  - BLOCK_CHORD
+  - ALBERTI_BASS
+  - SCALE_RUN
+  - CHROMATIC_RUN
+  - OCTAVE_DOUBLING
+  - REPEATED_NOTE
+  - PEDAL_TONE
+  - BASS_LINE
+  - COUNTERPOINT
+  - ORNAMENT_FIGURE
+  - FILL
+  - CADENTIAL_FIGURE
+  - TREMOLO
+  - OTHER
+  - UNKNOWN
+handoff_types:
+  - DIRECT
+  - OVERLAP
+  - CALL_RESPONSE
+  - GRADUAL
+  - AMBIGUOUS
+

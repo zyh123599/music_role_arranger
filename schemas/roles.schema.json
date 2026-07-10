@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/music_role_arranger/roles.schema.json",
+  "title": "Dynamic Role Path",
+  "type": "object",
+  "required": ["schema_version", "source", "song_id", "time_unit", "tracks", "segments"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "source": {"type": "string"},
+    "song_id": {"type": "string"},
+    "time_unit": {"const": "seconds"},
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["track_id", "name", "instrument"],
+        "properties": {
+          "track_id": {"type": "string"},
+          "name": {"type": "string"},
+          "instrument": {"type": "string"}
+        }
+      }
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "roles"],
+        "properties": {
+          "start": {"type": "number"},
+          "end": {"type": "number"},
+          "bar_start": {"type": ["number", "null"]},
+          "bar_end": {"type": ["number", "null"]},
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stream_id", "track_id", "role", "confidence"],
+              "properties": {
+                "stream_id": {"type": "string"},
+                "track_id": {"type": "string"},
+                "role": {
+                  "enum": [
+                    "PRIMARY_MELODY",
+                    "COUNTER_MELODY",
+                    "ACCOMPANIMENT",
+                    "BASS",
+                    "ORNAMENT",
+                    "FILL_TRANSITION",
+                    "AMBIGUOUS_NONE"
+                  ]
+                },
+                "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "theme_id": {"type": ["string", "null"]},
+                "evidence": {
+                  "type": "array",
+                  "items": {"type": "string"}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+

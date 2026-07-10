@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/music_role_arranger/gpt_role_judgement.schema.json",
+  "title": "GPT Role Judgement",
+  "type": "object",
+  "required": ["primary_candidates", "role_assignments", "handoff", "reason_codes", "needs_human_review"],
+  "properties": {
+    "primary_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["voice_id", "probability"],
+        "properties": {
+          "voice_id": {"type": "string"},
+          "probability": {"type": "number", "minimum": 0, "maximum": 1}
+        },
+        "additionalProperties": false
+      }
+    },
+    "role_assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["voice_id", "role", "probability"],
+        "properties": {
+          "voice_id": {"type": "string"},
+          "role": {
+            "enum": [
+              "PRIMARY_MELODY",
+              "COUNTER_MELODY",
+              "ACCOMPANIMENT",
+              "BASS",
+              "ORNAMENT",
+              "FILL_TRANSITION",
+              "INNER_VOICE",
+              "AMBIGUOUS_NONE"
+            ]
+          },
+          "probability": {"type": "number", "minimum": 0, "maximum": 1},
+          "technique_evidence": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "required": ["occurred"],
+      "properties": {
+        "occurred": {"type": "boolean"},
+        "source_voice": {"type": ["string", "null"]},
+        "target_voice": {"type": ["string", "null"]},
+        "handoff_type": {
+          "anyOf": [
+            {"enum": ["DIRECT", "OVERLAP", "CALL_RESPONSE", "GRADUAL", "AMBIGUOUS"]},
+            {"type": "null"}
+          ]
+        },
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      },
+      "additionalProperties": false
+    },
+    "reason_codes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "THEME_CONTINUITY",
+          "PHRASE_INDEPENDENCE",
+          "ARPEGGIO_AS_ACCOMPANIMENT",
+          "REGISTER_CROSSING_NOT_MELODY",
+          "STRONG_BEAT_SALIENCE",
+          "COUNTERMELODY_PRESENT",
+          "NO_UNIQUE_PRIMARY",
+          "SHARED_PRIMARY",
+          "LOW_CONFIDENCE",
+          "HUMAN_REVIEW_REQUIRED"
+        ]
+      }
+    },
+    "needs_human_review": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}
+

@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/music_role_arranger/role_annotation.schema.json",
+  "title": "Dynamic Music Role Annotation",
+  "type": "object",
+  "required": ["schema_version", "song_id", "audio_path", "duration", "segments"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "song_id": {"type": "string"},
+    "title": {"type": ["string", "null"]},
+    "audio_path": {"type": "string"},
+    "duration": {"type": "number", "minimum": 0},
+    "time_signature": {"type": ["string", "null"]},
+    "tempo": {"type": ["number", "null"], "minimum": 0},
+    "source": {
+      "type": "object",
+      "properties": {
+        "file_sha256": {"type": ["string", "null"]},
+        "license": {"type": ["string", "null"]},
+        "origin": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "tracks": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/track"}
+    },
+    "voice_streams": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/voice_stream"}
+    },
+    "themes": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/theme"}
+    },
+    "segments": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/segment"}
+    },
+    "handoffs": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/handoff"}
+    },
+    "annotation": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["draft", "review", "final"]},
+        "annotator": {"type": ["string", "null"]},
+        "created_at": {"type": ["string", "null"]},
+        "updated_at": {"type": ["string", "null"]},
+        "version": {"type": ["integer", "null"], "minimum": 1}
+      },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "role": {
+      "enum": [
+        "PRIMARY_MELODY",
+        "COUNTER_MELODY",
+        "ACCOMPANIMENT",
+        "BASS",
+        "ORNAMENT",
+        "FILL_TRANSITION",
+        "INNER_VOICE",
+        "AMBIGUOUS_NONE"
+      ]
+    },
+    "technique": {
+      "enum": [
+        "LYRICAL_PHRASE",
+        "ARPEGGIO",
+        "BROKEN_CHORD",
+        "BLOCK_CHORD",
+        "ALBERTI_BASS",
+        "SCALE_RUN",
+        "CHROMATIC_RUN",
+        "OCTAVE_DOUBLING",
+        "REPEATED_NOTE",
+        "PEDAL_TONE",
+        "BASS_LINE",
+        "COUNTERPOINT",
+        "ORNAMENT_FIGURE",
+        "FILL",
+        "CADENTIAL_FIGURE",
+        "TREMOLO",
+        "OTHER",
+        "UNKNOWN"
+      ]
+    },
+    "track": {
+      "type": "object",
+      "required": ["track_id", "name"],
+      "properties": {
+        "track_id": {"type": "string"},
+        "name": {"type": "string"},
+        "instrument": {"type": ["string", "null"]},
+        "source_type": {"enum": ["audio_stem", "midi_track", "transcription", "manual", "unknown"]}
+      },
+      "additionalProperties": true
+    },
+    "voice_stream": {
+      "type": "object",
+      "required": ["voice_id", "track_id"],
+      "properties": {
+        "voice_id": {"type": "string"},
+        "track_id": {"type": "string"},
+        "start": {"type": ["number", "null"], "minimum": 0},
+        "end": {"type": ["number", "null"], "minimum": 0},
+        "description": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "theme": {
+      "type": "object",
+      "required": ["theme_id", "first_start"],
+      "properties": {
+        "theme_id": {"type": "string"},
+        "first_start": {"type": "number", "minimum": 0},
+        "variant": {
+          "enum": ["ORIGINAL", "TRANSPOSED", "RHYTHMIC_VARIATION", "ORNAMENTED_VARIATION", "UNKNOWN"]
+        },
+        "similarity_to_previous": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "current_voice": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "candidate_role": {
+      "type": "object",
+      "required": ["role", "probability"],
+      "properties": {
+        "role": {"$ref": "#/$defs/role"},
+        "probability": {"type": "number", "minimum": 0, "maximum": 1},
+        "source": {"enum": ["human", "gpt", "model", "rule"]}
+      },
+      "additionalProperties": true
+    },
+    "suggestion": {
+      "type": "object",
+      "properties": {
+        "role": {"$ref": "#/$defs/role"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "raw_response_ref": {"type": ["string", "null"]},
+        "model_name": {"type": ["string", "null"]},
+        "prompt_version": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "segment_voice": {
+      "type": "object",
+      "required": ["voice_id", "track_id", "role", "role_confidence", "techniques"],
+      "properties": {
+        "voice_id": {"type": "string"},
+        "track_id": {"type": "string"},
+        "role": {"$ref": "#/$defs/role"},
+        "role_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "candidate_roles": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/candidate_role"}
+        },
+        "techniques": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/technique"}
+        },
+        "theme_id": {"type": ["string", "null"]},
+        "shared_primary": {"type": "boolean"},
+        "temporary_register_crossing": {"type": "boolean"},
+        "ambiguous": {"type": "boolean"},
+        "notes": {"type": ["string", "null"]},
+        "gpt_suggestion": {"$ref": "#/$defs/suggestion"},
+        "model_suggestion": {"$ref": "#/$defs/suggestion"},
+        "human_final": {"$ref": "#/$defs/suggestion"}
+      },
+      "additionalProperties": true
+    },
+    "segment": {
+      "type": "object",
+      "required": ["segment_id", "start", "end", "voices"],
+      "properties": {
+        "segment_id": {"type": "string"},
+        "start": {"type": "number", "minimum": 0},
+        "end": {"type": "number", "minimum": 0},
+        "bar_start": {"type": ["number", "null"]},
+        "bar_end": {"type": ["number", "null"]},
+        "section": {"type": ["string", "null"]},
+        "no_unique_primary": {"type": "boolean"},
+        "voices": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/segment_voice"}
+        },
+        "notes": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    },
+    "handoff": {
+      "type": "object",
+      "required": ["source_voice", "target_voice", "start_time", "handoff_type", "confidence"],
+      "properties": {
+        "source_voice": {"type": "string"},
+        "target_voice": {"type": "string"},
+        "start_time": {"type": "number", "minimum": 0},
+        "end_time": {"type": ["number", "null"], "minimum": 0},
+        "handoff_type": {"enum": ["DIRECT", "OVERLAP", "CALL_RESPONSE", "GRADUAL", "AMBIGUOUS"]},
+        "theme_id": {"type": ["string", "null"]},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "notes": {"type": ["string", "null"]}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}
+

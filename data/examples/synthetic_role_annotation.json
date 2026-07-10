@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0.0",
+  "song_id": "synthetic_example_001",
+  "title": "Synthetic Annotation Smoke Test",
+  "audio_path": "data/examples/synthetic_example.wav",
+  "duration": 8.0,
+  "time_signature": "4/4",
+  "tempo": 96.0,
+  "source": {
+    "origin": "generated synthetic example",
+    "license": "project-internal synthetic",
+    "file_sha256": null
+  },
+  "tracks": [
+    {
+      "track_id": "piano",
+      "name": "Synthetic Piano",
+      "instrument": "piano",
+      "source_type": "manual"
+    }
+  ],
+  "voice_streams": [
+    {
+      "voice_id": "piano_upper_1",
+      "track_id": "piano",
+      "start": 0.0,
+      "end": 8.0,
+      "description": "Synthetic upper melody."
+    },
+    {
+      "voice_id": "piano_lower_1",
+      "track_id": "piano",
+      "start": 0.0,
+      "end": 8.0,
+      "description": "Synthetic lower accompaniment."
+    }
+  ],
+  "themes": [
+    {
+      "theme_id": "theme_A",
+      "first_start": 0.0,
+      "variant": "ORIGINAL",
+      "similarity_to_previous": null,
+      "current_voice": "piano_upper_1"
+    }
+  ],
+  "segments": [
+    {
+      "segment_id": "bar_001_004",
+      "start": 0.0,
+      "end": 8.0,
+      "section": "synthetic",
+      "no_unique_primary": false,
+      "voices": [
+        {
+          "voice_id": "piano_upper_1",
+          "track_id": "piano",
+          "role": "PRIMARY_MELODY",
+          "role_confidence": 0.88,
+          "candidate_roles": [
+            {
+              "role": "COUNTER_MELODY",
+              "probability": 0.1,
+              "source": "human"
+            }
+          ],
+          "techniques": ["LYRICAL_PHRASE"],
+          "theme_id": "theme_A",
+          "shared_primary": false,
+          "temporary_register_crossing": false,
+          "ambiguous": false,
+          "notes": "Synthetic example only; not a musical benchmark."
+        },
+        {
+          "voice_id": "piano_lower_1",
+          "track_id": "piano",
+          "role": "ACCOMPANIMENT",
+          "role_confidence": 0.91,
+          "candidate_roles": [],
+          "techniques": ["ARPEGGIO", "SCALE_RUN"],
+          "theme_id": null,
+          "shared_primary": false,
+          "temporary_register_crossing": true,
+          "ambiguous": false,
+          "notes": null
+        }
+      ]
+    }
+  ],
+  "handoffs": [],
+  "annotation": {
+    "status": "draft",
+    "annotator": "synthetic",
+    "created_at": null,
+    "updated_at": null,
+    "version": 1
+  }
+}
+

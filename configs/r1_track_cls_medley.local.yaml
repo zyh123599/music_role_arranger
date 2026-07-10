@@ -1,0 +1,55 @@
+# Local copy for reproducing R1 Lead Instrument Detection on MedleyDB.
+#
+# This file intentionally lives outside external/LeadInstrumentDetection so the
+# upstream repository remains untouched.
+#
+# Before running:
+# 1. Put/copy the segmented MedleyDB audio under:
+#    /mnt/sdb/gm/zyh/music_role_arranger/data/r1_medleydb/v1_segmented
+# 2. Download the checkpoint from:
+#    https://huggingface.co/LongshenOu/lead-inst-track-cls-medleydb
+# 3. Set `model.ckpt_fp` below to the downloaded .ckpt file.
+
+result_root: /mnt/sdb/gm/zyh/music_role_arranger/outputs/r1
+out_dir: track_cls_medley
+
+train:
+  n_epoch: 5
+  lr: 0.0001
+  attn_lr: 0.00001
+  mert_lr: 0.00001
+  weight_decay: 0.01
+  warmup_steps: 0
+  val_check_interval: 0.25
+  lr_anneal_patience: 4
+  earlystop_patience: 8
+  grad_accumulate: 4
+  fast_dev_run: false
+  lr_scheduler: anneal
+  gamma: 0.1
+
+model:
+  lit_model: LitMertSoloChannel
+  model_class: MertSoloDetectorChattnChcls
+  mert_url: m-a-p/MERT-v1-95M
+  ckpt_fp: /mnt/sdb/gm/zyh/music_role_arranger/checkpoints/r1/track_cls_medleydb.ckpt
+  num_inst_type: 34
+  max_channel_num: 28
+  mix_ch_id: 0
+  attn_drop: 0.8
+  attn_heads: 12
+  freeze_mert: false
+  na_inst_id: 24
+
+dataset:
+  data_root: /mnt/sdb/gm/zyh/music_role_arranger/data/r1_medleydb/v1_segmented
+  dataset_class: MJNDatasetCh
+  cross_dataset_tokenizer: true
+  meta_fn: metadata.json
+  batch_size: 1
+  src_sr: 48000
+  tgt_sr: 24000
+  segment_length: 5
+  label_frame_rate: 75
+  num_workers: 4
+  ch_permute_aug: false

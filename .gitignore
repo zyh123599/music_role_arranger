@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Large / external artifacts (never commit)
+checkpoints/
+external/
+outputs/
+
+# SoundFont binaries: obtained from the local pretty_midi package or a system
+# install; see CHANGES.md. Not redistributed through this repo.
+assets/soundfonts/*.sf2
+assets/soundfonts/*.sf3
+
+# Research data. Licensing for the Animenz-derived segments is unconfirmed, so
+# data/ stays out of version control. data/examples/ holds only synthetic,
+# project-internal fixtures that the test suite depends on.
+data/*
+!data/examples/
+!data/examples/**
+
+# Local UI/render caches
+.mra_cache/
+
+# Environment
+.env
