@@ -2,6 +2,13 @@
   "app.title": "动态音乐角色标注",
   "app.caption": "合成示例仅用于界面冒烟测试，不构成模型证据。",
   "app.lang_label": "语言 / Language",
+  "app.lang.zh": "中文",
+  "app.lang.en": "English",
+
+  "unit.half_bar": "半小节",
+  "unit.one_bar": "一小节",
+  "unit.two_bars": "两小节",
+  "unit.free": "自由",
 
   "terms.undefined": "（暂无权威定义，待人工补充）",
 

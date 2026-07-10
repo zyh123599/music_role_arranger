@@ -19,8 +19,8 @@ DEFAULT_LANG = "zh"
 SUPPORTED_LANGS = ("zh", "en")
 
 # Shown when a key is missing, so a gap is loud in the UI instead of silent.
-MISSING_PREFIX = "⟨"
-MISSING_SUFFIX = "⟩"
+MISSING_PREFIX = "⟨"  # i18n-exempt
+MISSING_SUFFIX = "⟩"  # i18n-exempt
 
 
 @lru_cache(maxsize=len(SUPPORTED_LANGS))

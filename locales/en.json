@@ -2,6 +2,13 @@
   "app.title": "Dynamic Music Role Annotation",
   "app.caption": "Synthetic examples are for UI smoke tests only and are not model evidence.",
   "app.lang_label": "语言 / Language",
+  "app.lang.zh": "中文",
+  "app.lang.en": "English",
+
+  "unit.half_bar": "Half bar",
+  "unit.one_bar": "One bar",
+  "unit.two_bars": "Two bars",
+  "unit.free": "Free",
 
   "terms.undefined": "(no authoritative definition yet; awaiting review)",
 

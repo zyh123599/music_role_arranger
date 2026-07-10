@@ -7,9 +7,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.annotation.consistency import check_annotation_consistency
 from src.annotation.storage import empty_annotation, load_annotation, save_annotation_versioned
+from src.media.midi_parser import parse_midi
 from src.schemas.constants import HANDOFF_TYPES, ROLES, TECHNIQUES
-from src.schemas.validation import ValidationError, validate_role_annotation
+from src.ui import wizard
+from src.ui.audio_preview import preview_wav
+from src.ui.autosave import AutosaveSkipped, autosave_draft
+from src.ui.consistency_view import explain_report
+from src.ui.i18n import DEFAULT_LANG, SUPPORTED_LANGS, t
+from src.ui.prefs import load_prefs, save_prefs
+from src.ui.terms import help_text, option_label
 
 try:
     import streamlit as st
@@ -18,26 +26,55 @@ except ModuleNotFoundError as exc:  # pragma: no cover - exercised by direct app
 
 
 DATA_ROOT = ROOT / "data/hard_set"
+ANNOTATIONS_DIR = DATA_ROOT / "annotations"
 EXAMPLE = ROOT / "data/examples/synthetic_role_annotation.json"
+EXAMPLE_MIDI = ROOT / "data/examples/synthetic_example.mid"
+
+NEW_DRAFT = "__NEW_DRAFT__"
+WINDOW_UNITS = {"half_bar": 1.0, "one_bar": 2.0, "two_bars": 4.0, "free": 5.0}
+
+
+# ---------------------------------------------------------------- data access
 
 
 def annotation_files() -> list[Path]:
-    files = sorted((DATA_ROOT / "annotations").glob("*.json"))
+    files = sorted(ANNOTATIONS_DIR.glob("*.json")) if ANNOTATIONS_DIR.is_dir() else []
     if EXAMPLE.exists():
         files.insert(0, EXAMPLE)
     return files
 
 
+def has_real_annotations() -> bool:
+    return bool(sorted(ANNOTATIONS_DIR.glob("*.json"))) if ANNOTATIONS_DIR.is_dir() else False
+
+
 def manifest_files() -> list[Path]:
-    return sorted((DATA_ROOT / "manifests").glob("*.json"))
+    manifests = DATA_ROOT / "manifests"
+    return sorted(manifests.glob("*.json")) if manifests.is_dir() else []
 
 
 def load_note_events_for_song(song_id: str) -> dict | None:
-    candidates = sorted((DATA_ROOT / "note_events" / song_id).glob("*.note_events.json"))
+    directory = DATA_ROOT / "note_events" / song_id
+    if not directory.is_dir():
+        return None
+    candidates = sorted(directory.glob("*.note_events.json"))
     if not candidates:
         return None
     with candidates[0].open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def example_note_data() -> dict | None:
+    if not EXAMPLE_MIDI.is_file():
+        return None
+    try:
+        return parse_midi(EXAMPLE_MIDI, song_id="synthetic_example_001")
+    except Exception:
+        return None
+
+
+def segment_midi_path(song_id: str) -> Path:
+    return DATA_ROOT / "midi" / song_id / f"{song_id}.mid"
 
 
 def notes_in_range(note_data: dict | None, start: float, end: float, enabled_tracks: list[str]) -> list[dict]:
@@ -55,16 +92,12 @@ def notes_in_range(note_data: dict | None, start: float, end: float, enabled_tra
     return rows[:500]
 
 
-def pitch_range_text(notes: list[dict]) -> str:
-    if not notes:
-        return "No notes in current segment."
-    pitches = [int(n["pitch"]) for n in notes]
-    return f"Pitch range: {min(pitches)}-{max(pitches)} ({len(notes)} notes shown)"
-
-
 def piano_roll(notes: list[dict]) -> None:
     if not notes:
+        st.caption(t("wizard.step.listen.no_notes_in_range"))
         return
+    pitches = [int(n["pitch"]) for n in notes]
+    st.caption(t("wizard.step.listen.pitch_range", low=min(pitches), high=max(pitches), count=len(notes)))
     st.scatter_chart(
         [
             {"onset": float(n["onset"]), "pitch": int(n["pitch"]), "track": n.get("track_id", "")}
@@ -93,234 +126,568 @@ def timeline_rows(data: dict) -> list[dict]:
     return rows
 
 
+# ------------------------------------------------------------------ app state
+
+
+def init_language() -> None:
+    if "lang" in st.session_state:
+        return
+    try:
+        query_lang = st.query_params.get("lang")
+    except Exception:
+        query_lang = None
+    pref_lang = load_prefs().get("lang")
+    for candidate in (query_lang, pref_lang):
+        if candidate in SUPPORTED_LANGS:
+            st.session_state["lang"] = candidate
+            break
+    else:
+        st.session_state["lang"] = DEFAULT_LANG
+    _sync_language()
+
+
+def _sync_language() -> None:
+    lang = st.session_state["lang"]
+    try:
+        st.query_params["lang"] = lang
+    except Exception:
+        pass
+    save_prefs(lang=lang)
+
+
 def load_working_copy(selected: str, ann_path: Path, new_song_id: str) -> dict:
     """Keep the in-progress annotation in session_state so edits survive reruns.
 
-    The disk copy is read only when the selected song changes; every mutation
-    (tracks, voices, segments, handoffs) then accumulates in memory until the
-    user saves. Without this, Streamlit reloads from disk on every widget
-    interaction and silently drops uncommitted segments.
+    Streamlit reruns the script on every widget interaction. Reading the file
+    each time would silently drop anything added since the last save.
     """
     if st.session_state.get("loaded_key") != selected:
-        if selected == "<new draft>":
+        if selected == NEW_DRAFT:
             st.session_state["work"] = empty_annotation(new_song_id)
         else:
             st.session_state["work"] = load_annotation(ann_path)
         st.session_state["loaded_key"] = selected
         st.session_state["pending_voices"] = []
+        st.session_state["saved_once"] = False
+        st.session_state["autosave_fingerprint"] = None
+        st.session_state["autosave_time"] = None
+        st.session_state["step_index"] = 0
     return st.session_state["work"]
 
 
+def fingerprint(data: dict) -> str:
+    """Hash the annotation ignoring the field autosave itself rewrites."""
+    clone = json.loads(json.dumps(data))
+    clone.get("annotation", {}).pop("updated_at", None)
+    return json.dumps(clone, sort_keys=True, ensure_ascii=False)
+
+
+def maybe_autosave(data: dict, ann_path: Path, read_only: bool) -> None:
+    if read_only:
+        st.session_state["autosave_status"] = t("autosave.readonly")
+        return
+    worth_saving = bool(data.get("song_id")) and (data.get("segments") or data.get("voice_streams"))
+    if not worth_saving:
+        st.session_state["autosave_status"] = t("autosave.never")
+        return
+    current = fingerprint(data)
+    if current == st.session_state.get("autosave_fingerprint"):
+        saved_at = st.session_state.get("autosave_time")
+        st.session_state["autosave_status"] = (
+            t("autosave.saved_at", time=saved_at) if saved_at else t("autosave.never")
+        )
+        return
+    try:
+        saved_at = autosave_draft(data, ann_path)
+    except AutosaveSkipped:
+        st.session_state["autosave_status"] = t("autosave.invalid")
+        return
+    st.session_state["autosave_fingerprint"] = current
+    st.session_state["autosave_time"] = saved_at
+    st.session_state["autosave_status"] = t("autosave.saved_at", time=saved_at)
+
+
+# --------------------------------------------------------------------- panels
+
+
+def render_empty_state() -> None:
+    st.warning(t("empty.title"))
+    st.markdown(t("empty.body", path=ANNOTATIONS_DIR.relative_to(ROOT)))
+    if st.button(t("empty.create_button")):
+        ANNOTATIONS_DIR.mkdir(parents=True, exist_ok=True)
+        st.success(t("empty.created", path=ANNOTATIONS_DIR.relative_to(ROOT)))
+        st.rerun()
+
+
+def render_quickstart() -> None:
+    st.header(t("quickstart.title"))
+    st.markdown(t("quickstart.intro"))
+    for index in range(1, 5):
+        st.subheader(t(f"quickstart.step{index}.title"))
+        st.markdown(t(f"quickstart.step{index}.body"))
+    st.info(t("quickstart.example_notice"))
+
+    if EXAMPLE.exists():
+        example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        audio = ROOT / example.get("audio_path", "")
+        if audio.is_file():
+            st.audio(str(audio))
+        st.dataframe(timeline_rows(example), use_container_width=True)
+        piano_roll(notes_in_range(example_note_data(), 0.0, float(example.get("duration", 8.0)), []))
+
+    if st.button(t("quickstart.dismiss")):
+        st.session_state["quickstart_dismissed"] = True
+        save_prefs(quickstart_dismissed=True)
+        st.rerun()
+
+
+def render_audio(data: dict) -> bool:
+    audio_path = data.get("audio_path", "")
+    if audio_path and (ROOT / audio_path).is_file():
+        st.audio(str(ROOT / audio_path))
+        return True
+    midi = segment_midi_path(data.get("song_id", ""))
+    if midi.is_file():
+        result = preview_wav(midi)
+        if result["available"]:
+            st.audio(result["wav_path"])
+            return True
+        if result["reason"] == "missing_deps":
+            st.info(t("audio.missing_deps"))
+        else:
+            st.warning(t("audio.render_failed", reason=result["reason"]))
+        return False
+    st.info(t("wizard.step.listen.no_audio"))
+    return False
+
+
+# ---------------------------------------------------------------------- steps
+
+
+def step_select(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.select.title"))
+    st.markdown(t("wizard.step.select.body"))
+    if data.get("song_id"):
+        st.markdown(t("wizard.step.select.current", song_id=data["song_id"], duration=data.get("duration", 0)))
+
+
+def step_listen(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.listen.title"))
+    st.markdown(t("wizard.step.listen.body"))
+    render_audio(data)
+
+    note_data = ctx.get("note_data")
+    if not note_data:
+        st.info(t("wizard.step.listen.no_notes"))
+        return
+
+    st.caption(t("wizard.step.listen.note_count", count=len(note_data.get("note_events", []))))
+    track_ids = [track["track_id"] for track in note_data.get("tracks", [])]
+    enabled = st.multiselect(t("wizard.step.listen.track_filter"), track_ids, default=track_ids)
+    columns = st.columns(2)
+    duration = float(note_data.get("duration") or 8.0)
+    view_start = columns[0].number_input(t("wizard.step.listen.view_start"), min_value=0.0, value=0.0, step=0.5)
+    view_end = columns[1].number_input(
+        t("wizard.step.listen.view_end"), min_value=view_start + 0.1, value=min(duration, view_start + 8.0), step=0.5
+    )
+    piano_roll(notes_in_range(note_data, view_start, view_end, enabled))
+
+
+def step_voices(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.voices.title"))
+    st.markdown(t("wizard.step.voices.body"))
+    read_only = ctx["read_only"]
+
+    st.markdown(f"**{t('wizard.step.voices.tracks')}**")
+    columns = st.columns(3)
+    new_track = columns[0].text_input(t("wizard.step.voices.new_track"), "piano")
+    new_inst = columns[1].text_input(t("wizard.step.voices.instrument"), "piano")
+    if columns[2].button(t("wizard.step.voices.add_track"), disabled=read_only):
+        if new_track and not any(track["track_id"] == new_track for track in data.setdefault("tracks", [])):
+            data["tracks"].append({"track_id": new_track, "name": new_track, "instrument": new_inst, "source_type": "manual"})
+            st.rerun()
+    st.dataframe(data.get("tracks", []), use_container_width=True)
+
+    st.markdown(f"**{t('wizard.step.voices.streams')}**")
+    track_ids = [track["track_id"] for track in data.get("tracks", [])]
+    if not track_ids:
+        st.info(t("wizard.step.voices.need_track_first"))
+        return
+    columns = st.columns(3)
+    new_voice = columns[0].text_input(t("wizard.step.voices.new_voice"), "piano_upper_1")
+    voice_track = columns[1].selectbox(t("wizard.step.voices.voice_track"), track_ids)
+    if columns[2].button(t("wizard.step.voices.add_voice"), disabled=read_only):
+        if new_voice and not any(v["voice_id"] == new_voice for v in data.setdefault("voice_streams", [])):
+            data["voice_streams"].append({"voice_id": new_voice, "track_id": voice_track, "start": None, "end": None, "description": ""})
+            st.rerun()
+    st.dataframe(data.get("voice_streams", []), use_container_width=True)
+
+
+def step_annotate(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.annotate.title"))
+    st.markdown(t("wizard.step.annotate.body"))
+    read_only = ctx["read_only"]
+
+    st.markdown(f"**{t('wizard.step.annotate.window')}**")
+    columns = st.columns(4)
+    start = columns[0].number_input(t("wizard.step.annotate.start"), min_value=0.0, value=0.0, step=0.5, key="win_start")
+    unit = columns[1].selectbox(
+        t("wizard.step.annotate.unit"), list(WINDOW_UNITS), key="win_unit", format_func=lambda u: t(f"unit.{u}")
+    )
+    end = columns[2].number_input(
+        t("wizard.step.annotate.end"), min_value=start + 0.1, value=start + WINDOW_UNITS[unit], step=0.5, key="win_end"
+    )
+    section = columns[3].text_input(t("wizard.step.annotate.section"), "unknown", key="win_section")
+    no_unique = st.checkbox(t("wizard.step.annotate.no_unique"), key="win_no_unique")
+
+    note_data = ctx.get("note_data")
+    track_ids = [track["track_id"] for track in note_data.get("tracks", [])] if note_data else []
+    piano_roll(notes_in_range(note_data, start, end, track_ids))
+
+    st.markdown(f"**{t('wizard.step.annotate.add_voice')}**")
+    voice_ids = [voice["voice_id"] for voice in data.get("voice_streams", [])]
+    if not voice_ids:
+        st.info(t("wizard.step.annotate.no_voice_selected"))
+        return
+
+    columns = st.columns(3)
+    chosen_voice = columns[0].selectbox(t("wizard.step.annotate.voice"), voice_ids)
+    role = columns[1].selectbox(
+        t("wizard.step.annotate.role"), ROLES, format_func=option_label,
+        help=f"{t('wizard.step.annotate.role_help')}\n\n{help_text(ROLES)}",
+    )
+    theme_id = columns[2].text_input(t("wizard.step.annotate.theme"), "", help=t("wizard.step.annotate.theme_help"))
+    techniques = st.multiselect(
+        t("wizard.step.annotate.techniques"), TECHNIQUES, default=["UNKNOWN"], format_func=option_label,
+        help=f"{t('wizard.step.annotate.techniques_help')}\n\n{help_text(TECHNIQUES)}",
+    )
+    columns = st.columns(4)
+    confidence = columns[0].slider(t("wizard.step.annotate.confidence"), 0.0, 1.0, 0.75, 0.01)
+    shared_primary = columns[1].checkbox(t("wizard.step.annotate.shared_primary"))
+    temp_crossing = columns[2].checkbox(t("wizard.step.annotate.temp_crossing"), help=t("wizard.step.annotate.temp_crossing_help"))
+    ambiguous = columns[3].checkbox(t("wizard.step.annotate.ambiguous"))
+    seg_notes = st.text_area(t("wizard.step.annotate.notes"), "")
+
+    if st.button(t("wizard.step.annotate.stage"), disabled=read_only):
+        track_id = next((v["track_id"] for v in data.get("voice_streams", []) if v["voice_id"] == chosen_voice), "")
+        st.session_state.setdefault("pending_voices", []).append({
+            "voice_id": chosen_voice,
+            "track_id": track_id,
+            "role": role,
+            "role_confidence": confidence,
+            "candidate_roles": [],
+            "techniques": techniques,
+            "theme_id": theme_id or None,
+            "shared_primary": shared_primary,
+            "temporary_register_crossing": temp_crossing,
+            "ambiguous": ambiguous,
+            "notes": seg_notes or None,
+        })
+        st.rerun()
+
+    pending = st.session_state.setdefault("pending_voices", [])
+    st.caption(t("wizard.step.annotate.staged_count", count=len(pending)))
+    if pending:
+        st.dataframe(
+            [
+                {
+                    "voice": p["voice_id"],
+                    "role": p["role"],
+                    "techniques": ", ".join(p["techniques"]),
+                    "theme": p["theme_id"],
+                    "confidence": p["role_confidence"],
+                }
+                for p in pending
+            ],
+            use_container_width=True,
+        )
+    columns = st.columns(2)
+    if columns[0].button(t("wizard.step.annotate.commit"), disabled=read_only or not pending):
+        seg_id = f"seg_{len(data.setdefault('segments', [])) + 1:04d}"
+        data["segments"].append({
+            "segment_id": seg_id,
+            "start": start,
+            "end": end,
+            "section": section,
+            "no_unique_primary": no_unique,
+            "voices": list(pending),
+        })
+        st.session_state["pending_voices"] = []
+        st.rerun()
+    if columns[1].button(t("wizard.step.annotate.clear"), disabled=read_only or not pending):
+        st.session_state["pending_voices"] = []
+        st.rerun()
+
+    st.markdown(f"**{t('wizard.step.annotate.committed')}**")
+    segments = data.get("segments", [])
+    if not segments:
+        st.caption(t("wizard.step.annotate.no_segments"))
+        return
+    delete_index = None
+    for index, segment in enumerate(segments):
+        columns = st.columns([6, 1])
+        summary = ", ".join(f"{v['voice_id']}:{v['role']}" for v in segment.get("voices", []))
+        columns[0].write(
+            t(
+                "wizard.step.annotate.seg_summary",
+                seg_id=segment["segment_id"],
+                start=segment["start"],
+                end=segment["end"],
+                n=len(segment.get("voices", [])),
+            )
+            + f" | {summary}"
+        )
+        if columns[1].button(t("wizard.step.annotate.delete"), key=f"del_seg_{index}", disabled=read_only):
+            delete_index = index
+    if delete_index is not None:
+        segments.pop(delete_index)
+        st.rerun()
+    st.dataframe(timeline_rows(data), use_container_width=True)
+
+
+def step_handoff(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.handoff.title"))
+    st.markdown(t("wizard.step.handoff.body"))
+    read_only = ctx["read_only"]
+
+    voice_ids = [voice["voice_id"] for voice in data.get("voice_streams", [])]
+    if len(voice_ids) < 2:
+        st.info(t("wizard.step.handoff.need_voices"))
+        return
+
+    columns = st.columns(3)
+    source = columns[0].selectbox(t("wizard.step.handoff.source"), voice_ids, key="handoff_source")
+    target = columns[1].selectbox(t("wizard.step.handoff.target"), voice_ids, key="handoff_target")
+    handoff_start = columns[2].number_input(t("wizard.step.handoff.start"), min_value=0.0, value=0.0, step=0.5)
+    columns = st.columns(3)
+    handoff_type = columns[0].selectbox(
+        t("wizard.step.handoff.type"), HANDOFF_TYPES, format_func=option_label, help=help_text(HANDOFF_TYPES)
+    )
+    handoff_theme = columns[1].text_input(t("wizard.step.handoff.theme"), "")
+    handoff_confidence = columns[2].slider(t("wizard.step.handoff.confidence"), 0.0, 1.0, 0.7, 0.01)
+
+    if st.button(t("wizard.step.handoff.add"), disabled=read_only):
+        data.setdefault("handoffs", []).append({
+            "source_voice": source,
+            "target_voice": target,
+            "start_time": handoff_start,
+            "handoff_type": handoff_type,
+            "theme_id": handoff_theme or None,
+            "confidence": handoff_confidence,
+            "notes": None,
+        })
+        st.rerun()
+
+    if data.get("handoffs"):
+        st.dataframe(data["handoffs"], use_container_width=True)
+    else:
+        st.caption(t("wizard.step.handoff.none"))
+
+
+def step_check(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.check.title"))
+    st.markdown(t("wizard.step.check.body"))
+
+    gold_mode = st.checkbox(t("wizard.step.check.gold_mode"))
+    raw = check_annotation_consistency(data, gold=True) if gold_mode else ctx["report"]
+    report = explain_report(raw)
+    if not report["errors"]:
+        st.success(t("wizard.step.check.pass"))
+    else:
+        st.error(t("wizard.step.check.errors", count=len(report["errors"])))
+        for item in report["errors"]:
+            st.markdown(f"**{item['message']}**")
+            st.markdown(f"{t('wizard.step.check.fix')}: {item['fix']}")
+            with st.expander(t("wizard.step.check.detail")):
+                st.code(f"{item['code']}: {item['detail']}")
+
+    if report["warnings"]:
+        st.warning(t("wizard.step.check.warnings", count=len(report["warnings"])))
+        for item in report["warnings"]:
+            st.markdown(f"**{item['message']}**")
+            st.markdown(f"{t('wizard.step.check.fix')}: {item['fix']}")
+            with st.expander(t("wizard.step.check.detail")):
+                st.code(f"{item['code']}: {item['detail']}")
+    else:
+        st.caption(t("wizard.step.check.no_warnings"))
+
+
+def step_save(data: dict, ctx: dict) -> None:
+    st.subheader(t("wizard.step.save.title"))
+    st.markdown(t("wizard.step.save.body"))
+    read_only = ctx["read_only"]
+    ann_path = ctx["ann_path"]
+
+    if ctx["report"].get("errors"):
+        st.warning(t("wizard.step.save.blocked"))
+    st.caption(t("wizard.step.save.status_hint"))
+
+    out_path = st.text_input(t("wizard.step.save.path"), str(ann_path.relative_to(ROOT)) if ann_path.is_relative_to(ROOT) else str(ann_path))
+    if st.button(t("wizard.step.save.button"), disabled=read_only):
+        saved = save_annotation_versioned(data, ROOT / out_path)
+        st.session_state["saved_once"] = True
+        st.success(t("wizard.step.save.saved", path=saved, version=data.get("annotation", {}).get("version")))
+
+    st.download_button(
+        t("wizard.step.save.download"),
+        json.dumps(data, indent=2, ensure_ascii=False),
+        file_name=f"{data['song_id']}.role_annotation.json",
+    )
+
+
+STEP_RENDERERS = {
+    "select": step_select,
+    "listen": step_listen,
+    "voices": step_voices,
+    "annotate": step_annotate,
+    "handoff": step_handoff,
+    "check": step_check,
+    "save": step_save,
+}
+
+
+# ----------------------------------------------------------------------- main
+
+
+def render_sidebar(data: dict) -> None:
+    with st.sidebar:
+        st.selectbox(
+            t("app.lang_label"), list(SUPPORTED_LANGS), key="lang",
+            format_func=lambda code: t(f"app.lang.{code}"), on_change=_sync_language,
+        )
+        st.caption(st.session_state.get("autosave_status", t("autosave.never")))
+
+        with st.expander(t("sidebar.metadata"), expanded=True):
+            data["song_id"] = st.text_input(t("sidebar.field.song_id"), data.get("song_id", ""))
+            data["annotation"]["annotator"] = st.text_input(
+                t("sidebar.field.annotator"), data["annotation"].get("annotator") or load_prefs().get("annotator", "")
+            )
+            if data["annotation"]["annotator"]:
+                save_prefs(annotator=data["annotation"]["annotator"])
+            status_values = ["draft", "review", "final"]
+            current = data["annotation"].get("status", "draft")
+            data["annotation"]["status"] = st.selectbox(
+                t("sidebar.field.status"), status_values,
+                index=status_values.index(current) if current in status_values else 0,
+            )
+
+        with st.expander(t("sidebar.advanced")):
+            data["title"] = st.text_input(t("sidebar.field.title"), data.get("title") or "")
+            data["audio_path"] = st.text_input(t("sidebar.field.audio_path"), data.get("audio_path", ""))
+            data["duration"] = st.number_input(t("sidebar.field.duration"), value=float(data.get("duration") or 0.0), min_value=0.0)
+            data["tempo"] = st.number_input(t("sidebar.field.tempo"), value=float(data.get("tempo") or 0.0), min_value=0.0)
+            data["time_signature"] = st.text_input(t("sidebar.field.time_signature"), data.get("time_signature") or "4/4")
+
+        with st.expander(t("sidebar.manifests")):
+            manifests = manifest_files()
+            if not manifests:
+                st.write(t("sidebar.no_manifests"))
+            else:
+                choice = st.selectbox(t("sidebar.manifest_select"), [""] + [str(p.relative_to(ROOT)) for p in manifests])
+                if choice:
+                    manifest = json.loads((ROOT / choice).read_text(encoding="utf-8"))
+                    st.json({key: manifest.get(key) for key in ("song_id", "media_type", "duration", "preview_audio")})
+
+        if st.button(t("quickstart.reopen")):
+            st.session_state["quickstart_dismissed"] = False
+            save_prefs(quickstart_dismissed=False)
+            st.rerun()
+
+
+def render_stepper(data: dict, ctx: dict) -> str:
+    status = wizard.step_status(data, ctx)
+    total = len(wizard.STEP_IDS)
+    done = wizard.completed_count(status)
+    st.progress(wizard.progress_fraction(status), text=t("wizard.progress", done=done, total=total))
+
+    index = st.session_state.get("step_index", 0)
+
+    def _label(step_id: str) -> str:
+        mark = t("wizard.step_done") if status[step_id] else t("wizard.step_todo")
+        return f"{wizard.STEP_IDS.index(step_id) + 1}. {wizard.step_name(step_id)} [{mark}]"
+
+    columns = st.columns([1, 3, 1])
+    if columns[0].button(t("wizard.prev"), disabled=index == 0):
+        st.session_state["step_index"] = max(0, index - 1)
+        st.rerun()
+    jumped = columns[1].selectbox(t("wizard.jump"), wizard.STEP_IDS, index=index, format_func=_label)
+    if wizard.STEP_IDS.index(jumped) != index:
+        st.session_state["step_index"] = wizard.STEP_IDS.index(jumped)
+        st.rerun()
+    if columns[2].button(t("wizard.next"), disabled=index >= total - 1):
+        st.session_state["step_index"] = min(total - 1, index + 1)
+        st.rerun()
+
+    current = wizard.STEP_IDS[index]
+    for pending in wizard.required_incomplete(status, upto=current):
+        st.warning(
+            t(
+                "wizard.incomplete_warning",
+                step=wizard.STEP_IDS.index(pending) + 1,
+                name=wizard.step_name(pending),
+                reason=t(f"wizard.step.{pending}.incomplete"),
+            )
+        )
+    return current
+
+
 def main() -> None:
-    st.set_page_config(page_title="Role Annotation", layout="wide")
-    st.title("Dynamic Role Annotation")
+    # set_page_config must be the first Streamlit call, so the tab title is
+    # resolved from the stored preference before session state exists.
+    boot_lang = load_prefs().get("lang")
+    boot_lang = boot_lang if boot_lang in SUPPORTED_LANGS else DEFAULT_LANG
+    st.set_page_config(page_title=t("app.title", lang=boot_lang), layout="wide")
+    init_language()
+    st.title(t("app.title"))
+
+    if not ANNOTATIONS_DIR.is_dir():
+        render_empty_state()
+
+    quickstart_hidden = st.session_state.get("quickstart_dismissed", load_prefs().get("quickstart_dismissed", False))
+    if not has_real_annotations() and not quickstart_hidden:
+        render_quickstart()
+        return
 
     files = annotation_files()
-    selected = st.sidebar.selectbox("Song", [str(p.relative_to(ROOT)) for p in files] + ["<new draft>"])
+    options = [str(p.relative_to(ROOT)) for p in files] + [NEW_DRAFT]
+    selected = st.sidebar.selectbox(
+        t("sidebar.song"), options,
+        format_func=lambda value: t("sidebar.new_draft") if value == NEW_DRAFT else value,
+    )
+
     new_song_id = "new_song"
-    if selected == "<new draft>":
-        new_song_id = st.sidebar.text_input("Song ID", "new_song")
-        ann_path = DATA_ROOT / "annotations" / f"{new_song_id}.role_annotation.json"
+    if selected == NEW_DRAFT:
+        new_song_id = st.sidebar.text_input(t("sidebar.song_id_input"), "new_song")
+        ann_path = ANNOTATIONS_DIR / f"{new_song_id}.role_annotation.json"
     else:
         ann_path = ROOT / selected
 
     data = load_working_copy(selected, ann_path, new_song_id)
+    data.setdefault("annotation", {})
+    read_only = ann_path == EXAMPLE
 
-    with st.sidebar.expander("Imported sample manifests"):
-        manifests = manifest_files()
-        if manifests:
-            manifest_choice = st.selectbox("Manifest", [""] + [str(p.relative_to(ROOT)) for p in manifests])
-            if manifest_choice:
-                manifest = json.loads((ROOT / manifest_choice).read_text(encoding="utf-8"))
-                st.json({
-                    "song_id": manifest.get("song_id"),
-                    "media_type": manifest.get("media_type"),
-                    "duration": manifest.get("duration"),
-                    "note_events_path": manifest.get("note_events_path"),
-                    "music_analysis_path": manifest.get("music_analysis_path"),
-                    "preview_audio": manifest.get("preview_audio"),
-                })
-        else:
-            st.write("No imported sample manifests yet.")
-
-    st.caption("Synthetic examples are for UI smoke tests only and are not model evidence.")
-    if data.get("audio_path") and (ROOT / data["audio_path"]).exists():
-        st.audio(str(ROOT / data["audio_path"]))
-    else:
-        st.info("No playable audio file is attached yet.")
-
-    with st.sidebar:
-        data["song_id"] = st.text_input("song_id", data.get("song_id", ""))
-        data["title"] = st.text_input("title", data.get("title") or "")
-        data["audio_path"] = st.text_input("audio_path", data.get("audio_path", ""))
-        data["duration"] = st.number_input("duration", value=float(data.get("duration") or 0.0), min_value=0.0)
-        data["tempo"] = st.number_input("tempo", value=float(data.get("tempo") or 0.0), min_value=0.0)
-        data["time_signature"] = st.text_input("time_signature", data.get("time_signature") or "4/4")
-        data.setdefault("annotation", {})
-        current_status = data["annotation"].get("status", "draft")
-        data["annotation"]["status"] = st.selectbox("annotation status", ["draft", "review", "final"], index=["draft", "review", "final"].index(current_status) if current_status in ["draft", "review", "final"] else 0)
-        data["annotation"]["annotator"] = st.text_input("annotator", data["annotation"].get("annotator") or "")
+    render_sidebar(data)
+    st.caption(t("app.caption"))
+    if read_only:
+        st.info(t("quickstart.example_notice"))
 
     note_data = load_note_events_for_song(data.get("song_id", ""))
+    if note_data is None and read_only:
+        note_data = example_note_data()
 
-    tab_segments, tab_tracks, tab_handoffs, tab_notes, tab_export = st.tabs(["Segments", "Tracks/Voices", "Handoffs", "Notes", "Export"])
+    ctx = {
+        "note_data": note_data,
+        "audio_available": bool(data.get("audio_path") and (ROOT / data["audio_path"]).is_file()),
+        "report": check_annotation_consistency(data),
+        "saved_once": st.session_state.get("saved_once", False),
+        "read_only": read_only,
+        "ann_path": ann_path,
+    }
 
-    with tab_tracks:
-        st.subheader("Tracks")
-        new_track = st.text_input("New track_id", "piano")
-        new_inst = st.text_input("Instrument", "piano")
-        if st.button("Add Track"):
-            if not any(t["track_id"] == new_track for t in data.setdefault("tracks", [])):
-                data["tracks"].append({"track_id": new_track, "name": new_track, "instrument": new_inst, "source_type": "manual"})
-        st.dataframe(data.get("tracks", []), use_container_width=True)
-
-        st.subheader("Voice Streams")
-        track_ids = [t["track_id"] for t in data.get("tracks", [])] or [""]
-        new_voice = st.text_input("New voice_id", "piano_upper_1")
-        voice_track = st.selectbox("Voice track", track_ids)
-        if st.button("Add Voice Stream"):
-            if not any(v["voice_id"] == new_voice for v in data.setdefault("voice_streams", [])):
-                data["voice_streams"].append({"voice_id": new_voice, "track_id": voice_track, "start": None, "end": None, "description": ""})
-        st.dataframe(data.get("voice_streams", []), use_container_width=True)
-
-    with tab_segments:
-        st.subheader("① 定义时间窗（一个 segment 一个窗口）")
-        cols = st.columns(4)
-        start = cols[0].number_input("start", min_value=0.0, value=0.0, step=0.5, key="win_start")
-        unit = cols[1].selectbox("unit", ["half_bar", "one_bar", "two_bars", "free"], key="win_unit")
-        default_len = {"half_bar": 1.0, "one_bar": 2.0, "two_bars": 4.0, "free": 5.0}[unit]
-        end = cols[2].number_input("end", min_value=start + 0.1, value=start + default_len, step=0.5, key="win_end")
-        section = cols[3].text_input("section", "unknown", key="win_section")
-        no_unique = st.checkbox("No unique primary melody（本窗口没有唯一主旋律）", key="win_no_unique")
-
-        window_notes = notes_in_range(
-            note_data, start, end,
-            [t["track_id"] for t in note_data.get("tracks", [])] if note_data else [],
-        )
-        st.caption("本窗口音符：" + pitch_range_text(window_notes))
-        piano_roll(window_notes)
-
-        st.subheader("② 逐个添加声部角色到暂存")
-        voice_ids = [v["voice_id"] for v in data.get("voice_streams", [])]
-        vcols = st.columns(3)
-        chosen_voice = vcols[0].selectbox("Voice Stream", voice_ids or [""])
-        role = vcols[1].selectbox("Role", ROLES)
-        theme_id = vcols[2].text_input("Theme ID", "")
-        techniques = st.multiselect("Techniques", TECHNIQUES, default=["UNKNOWN"])
-        ccols = st.columns(4)
-        confidence = ccols[0].slider("Confidence", 0.0, 1.0, 0.75, 0.01)
-        shared_primary = ccols[1].checkbox("Shared primary")
-        temp_crossing = ccols[2].checkbox("Temp register crossing")
-        ambiguous = ccols[3].checkbox("Ambiguous")
-        seg_notes = st.text_area("Notes（记录困惑/难点/理由）", "")
-        if st.button("➕ 添加此声部到暂存"):
-            if chosen_voice:
-                track_id = next((v["track_id"] for v in data.get("voice_streams", []) if v["voice_id"] == chosen_voice), "")
-                st.session_state.setdefault("pending_voices", []).append({
-                    "voice_id": chosen_voice,
-                    "track_id": track_id,
-                    "role": role,
-                    "role_confidence": confidence,
-                    "candidate_roles": [],
-                    "techniques": techniques,
-                    "theme_id": theme_id or None,
-                    "shared_primary": shared_primary,
-                    "temporary_register_crossing": temp_crossing,
-                    "ambiguous": ambiguous,
-                    "notes": seg_notes or None,
-                })
-
-        pending = st.session_state.setdefault("pending_voices", [])
-        st.caption(f"暂存声部（将合并为同一个 segment）：{len(pending)} 条")
-        if pending:
-            st.dataframe(
-                [{"voice": p["voice_id"], "role": p["role"], "techniques": ", ".join(p["techniques"]), "theme": p["theme_id"], "conf": p["role_confidence"]} for p in pending],
-                use_container_width=True,
-            )
-        bcols = st.columns(2)
-        if bcols[0].button("✅ 提交为一个 segment", disabled=not pending):
-            seg_id = f"seg_{len(data.setdefault('segments', [])) + 1:04d}"
-            data["segments"].append({
-                "segment_id": seg_id,
-                "start": start,
-                "end": end,
-                "section": section,
-                "no_unique_primary": no_unique,
-                "voices": list(pending),
-            })
-            st.session_state["pending_voices"] = []
-            st.rerun()
-        if bcols[1].button("🗑 清空暂存", disabled=not pending):
-            st.session_state["pending_voices"] = []
-            st.rerun()
-
-        st.subheader("③ 已提交的 segments")
-        segs = data.get("segments", [])
-        del_idx = None
-        for i, seg in enumerate(segs):
-            rcols = st.columns([6, 1])
-            summary = ", ".join(f"{v['voice_id']}:{v['role']}" for v in seg.get("voices", []))
-            rcols[0].write(f"**{seg['segment_id']}**  {seg['start']}–{seg['end']}s  ({len(seg.get('voices', []))} 声部)  {summary}")
-            if rcols[1].button("删除", key=f"del_seg_{i}"):
-                del_idx = i
-        if del_idx is not None:
-            segs.pop(del_idx)
-            st.rerun()
-        st.dataframe(timeline_rows(data), use_container_width=True)
-
-    with tab_handoffs:
-        voice_ids = [v["voice_id"] for v in data.get("voice_streams", [])] or [""]
-        source = st.selectbox("source_voice", voice_ids, key="handoff_source")
-        target = st.selectbox("target_voice", voice_ids, key="handoff_target")
-        handoff_start = st.number_input("handoff start", min_value=0.0, value=0.0, step=0.5)
-        handoff_type = st.selectbox("handoff_type", HANDOFF_TYPES)
-        handoff_theme = st.text_input("theme_id (同一主题换声部时保持一致)", "")
-        handoff_conf = st.slider("handoff confidence", 0.0, 1.0, 0.7, 0.01)
-        if st.button("Add Handoff"):
-            data.setdefault("handoffs", []).append({
-                "source_voice": source,
-                "target_voice": target,
-                "start_time": handoff_start,
-                "handoff_type": handoff_type,
-                "theme_id": handoff_theme or None,
-                "confidence": handoff_conf,
-                "notes": None,
-            })
-        st.dataframe(data.get("handoffs", []), use_container_width=True)
-
-    with tab_notes:
-        if not note_data:
-            st.info("No MIDI/note-events JSON is attached for this song yet.")
-        else:
-            st.subheader("MIDI / Note Events")
-            st.write({
-                "duration": note_data.get("duration"),
-                "tempo": note_data.get("tempo"),
-                "time_signature": note_data.get("time_signature"),
-                "note_count": len(note_data.get("note_events", [])),
-            })
-            track_rows = note_data.get("tracks", [])
-            st.dataframe(track_rows, use_container_width=True)
-            track_ids = [t["track_id"] for t in track_rows]
-            enabled_tracks = st.multiselect("Track filter", track_ids, default=track_ids)
-            note_start = st.number_input("Note view start", min_value=0.0, value=0.0, step=0.5)
-            note_end = st.number_input("Note view end", min_value=note_start + 0.1, value=min(float(note_data.get("duration") or note_start + 4.0), note_start + 4.0), step=0.5)
-            current = notes_in_range(note_data, note_start, note_end, enabled_tracks)
-            st.caption(pitch_range_text(current))
-            st.dataframe(current, use_container_width=True)
-            piano_roll(current)
-
-    with tab_export:
-        try:
-            validate_role_annotation(data)
-            st.success("Schema validation passed.")
-        except ValidationError as exc:
-            st.error(f"Schema validation failed: {exc}")
-        out_path = st.text_input("Save path", str(ann_path.relative_to(ROOT) if ann_path.is_relative_to(ROOT) else ann_path))
-        if st.button("Save Draft / Export JSON"):
-            saved = save_annotation_versioned(data, ROOT / out_path)
-            st.success(f"Saved {saved}")
-        st.download_button("Download JSON", json.dumps(data, indent=2, ensure_ascii=False), file_name=f"{data['song_id']}.role_annotation.json")
+    maybe_autosave(data, ann_path, read_only)
+    current = render_stepper(data, ctx)
+    st.divider()
+    STEP_RENDERERS[current](data, ctx)
 
 
 if __name__ == "__main__":
