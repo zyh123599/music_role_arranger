@@ -1,0 +1,190 @@
+{
+  "PRIMARY_MELODY": {
+    "zh_label": "主旋律",
+    "en_label": "Primary Melody",
+    "zh_desc": "当前的核心旋律，或承载主题的声部线条。",
+    "en_desc": "current core melody or theme-bearing stream."
+  },
+  "COUNTER_MELODY": {
+    "zh_label": "副旋律",
+    "en_label": "Counter Melody",
+    "zh_desc": "独立的次要旋律、应答句或对位线条。",
+    "en_desc": "independent secondary melody, response, or counterpoint."
+  },
+  "ACCOMPANIMENT": {
+    "zh_label": "伴奏",
+    "en_label": "Accompaniment",
+    "zh_desc": "和声性或节奏性的支撑。",
+    "en_desc": "harmonic or rhythmic support."
+  },
+  "BASS": {
+    "zh_label": "低音",
+    "en_label": "Bass",
+    "zh_desc": "低音基础，或根音走向的线条。",
+    "en_desc": "bass foundation or root-motion line."
+  },
+  "ORNAMENT": {
+    "zh_label": "装饰音",
+    "en_label": "Ornament",
+    "zh_desc": "装饰、华彩，或短小而突出的修饰音型。",
+    "en_desc": "ornament, flourish, or short salient decorative figure."
+  },
+  "FILL_TRANSITION": {
+    "zh_label": "填充 / 过渡",
+    "en_label": "Fill or Transition",
+    "zh_desc": "填充、跑动、过渡或连接性的音型。",
+    "en_desc": "fill, run, transition, or connective gesture."
+  },
+  "INNER_VOICE": {
+    "zh_label": "内声部",
+    "en_label": "Inner Voice",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "AMBIGUOUS_NONE": {
+    "zh_label": "歧义 / 无主旋律",
+    "en_label": "Ambiguous or None",
+    "zh_desc": "共享的、有歧义的，或不存在唯一主旋律。",
+    "en_desc": "shared, ambiguous, or no unique primary melody."
+  },
+
+  "LYRICAL_PHRASE": {
+    "zh_label": "歌唱性乐句",
+    "en_label": "Lyrical Phrase",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "ARPEGGIO": {
+    "zh_label": "琶音",
+    "en_label": "Arpeggio",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "BROKEN_CHORD": {
+    "zh_label": "分解和弦",
+    "en_label": "Broken Chord",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "BLOCK_CHORD": {
+    "zh_label": "柱式和弦",
+    "en_label": "Block Chord",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "ALBERTI_BASS": {
+    "zh_label": "阿尔贝蒂低音",
+    "en_label": "Alberti Bass",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "SCALE_RUN": {
+    "zh_label": "音阶跑动",
+    "en_label": "Scale Run",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "CHROMATIC_RUN": {
+    "zh_label": "半音跑动",
+    "en_label": "Chromatic Run",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "OCTAVE_DOUBLING": {
+    "zh_label": "八度加厚",
+    "en_label": "Octave Doubling",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "REPEATED_NOTE": {
+    "zh_label": "同音反复",
+    "en_label": "Repeated Note",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "PEDAL_TONE": {
+    "zh_label": "持续音",
+    "en_label": "Pedal Tone",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "BASS_LINE": {
+    "zh_label": "低音线条",
+    "en_label": "Bass Line",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "COUNTERPOINT": {
+    "zh_label": "对位",
+    "en_label": "Counterpoint",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "ORNAMENT_FIGURE": {
+    "zh_label": "装饰音型",
+    "en_label": "Ornament Figure",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "FILL": {
+    "zh_label": "填充",
+    "en_label": "Fill",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "CADENTIAL_FIGURE": {
+    "zh_label": "终止式音型",
+    "en_label": "Cadential Figure",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "TREMOLO": {
+    "zh_label": "震音",
+    "en_label": "Tremolo",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "OTHER": {
+    "zh_label": "其他",
+    "en_label": "Other",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+  "UNKNOWN": {
+    "zh_label": "未知",
+    "en_label": "Unknown",
+    "zh_desc": "[?]",
+    "en_desc": "[?]"
+  },
+
+  "DIRECT": {
+    "zh_label": "直接交接",
+    "en_label": "Direct",
+    "zh_desc": "直接交给另一个声部。",
+    "en_desc": "handed directly to another voice."
+  },
+  "OVERLAP": {
+    "zh_label": "重叠交接",
+    "en_label": "Overlap",
+    "zh_desc": "两个声部有重叠。",
+    "en_desc": "the two voices overlap."
+  },
+  "CALL_RESPONSE": {
+    "zh_label": "问答式",
+    "en_label": "Call and Response",
+    "zh_desc": "问答式交接。",
+    "en_desc": "call-and-response handoff."
+  },
+  "GRADUAL": {
+    "zh_label": "渐变交接",
+    "en_label": "Gradual",
+    "zh_desc": "逐渐转移。",
+    "en_desc": "gradual transfer."
+  },
+  "AMBIGUOUS": {
+    "zh_label": "边界不清",
+    "en_label": "Ambiguous",
+    "zh_desc": "边界不清。",
+    "en_desc": "the boundary is unclear."
+  }
+}
