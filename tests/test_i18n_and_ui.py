@@ -206,6 +206,61 @@ def test_app_handles_missing_annotations_directory(tmp_path, monkeypatch):
     assert all(isinstance(p, Path) for p in files)
 
 
+def _widget(group, label):
+    for element in group:
+        if element.label == label:
+            return element
+    raise AssertionError(f"widget {label!r} not found among {[e.label for e in group]}")
+
+
+@pytest.fixture
+def scratch_draft():
+    """Remove any draft the wizard autosaves into the annotations directory."""
+    song_id = "pytest_tmp_draft"
+    created = ROOT / f"data/hard_set/annotations/{song_id}.role_annotation.json"
+    yield song_id
+    created.unlink(missing_ok=True)
+
+
+def _new_draft_app(tmp_path, monkeypatch, song_id):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=60)
+    app.session_state["lang"] = "en"
+    app.session_state["quickstart_dismissed"] = True
+    app.run()
+    _widget(app.selectbox, "Segment").select("__NEW_DRAFT__").run()
+    _widget(app.text_input, "Segment ID").set_value(song_id).run()
+    return app
+
+
+def test_new_draft_song_id_follows_the_segment_id_field(scratch_draft, tmp_path, monkeypatch):
+    """Regression: song_id must not stay 'new_song' while the file is named otherwise.
+
+    note_events are looked up by song_id, so a desync silently loses the MIDI.
+    """
+    app = _new_draft_app(tmp_path, monkeypatch, scratch_draft)
+    assert app.session_state["work"]["song_id"] == scratch_draft
+
+
+def test_autosaving_a_new_draft_does_not_reset_the_selection(scratch_draft, tmp_path, monkeypatch):
+    """Regression: autosave adds a file, changing the Segment selectbox options.
+
+    Without a stable widget key the selection snapped back to the read-only
+    example and the annotator lost their place mid-session.
+    """
+    app = _new_draft_app(tmp_path, monkeypatch, scratch_draft)
+    _widget(app.selectbox, "Jump to step").select("voices").run()
+    _widget(app.button, "Add track").click().run()
+    _widget(app.button, "Add voice stream").click().run()
+
+    assert app.session_state["song_choice"] == "__NEW_DRAFT__"
+    assert app.session_state["step_index"] == 2
+    assert app.session_state["work"]["voice_streams"], "voice stream was lost"
+    assert not app.exception, [str(e) for e in app.exception]
+
+
 @pytest.mark.parametrize("lang", SUPPORTED_LANGS)
 def test_app_runs_without_exception_in_each_language(lang, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))

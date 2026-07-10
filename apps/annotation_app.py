@@ -331,8 +331,10 @@ def step_annotate(data: dict, ctx: dict) -> None:
     st.markdown(f"**{t('wizard.step.annotate.window')}**")
     columns = st.columns(4)
     start = columns[0].number_input(t("wizard.step.annotate.start"), min_value=0.0, value=0.0, step=0.5, key="win_start")
+    lang = ctx["lang"]
     unit = columns[1].selectbox(
-        t("wizard.step.annotate.unit"), list(WINDOW_UNITS), key="win_unit", format_func=lambda u: t(f"unit.{u}")
+        t("wizard.step.annotate.unit"), list(WINDOW_UNITS), key="win_unit",
+        format_func=lambda u, _lang=lang: t(f"unit.{u}", lang=_lang),
     )
     end = columns[2].number_input(
         t("wizard.step.annotate.end"), min_value=start + 0.1, value=start + WINDOW_UNITS[unit], step=0.5, key="win_end"
@@ -353,13 +355,15 @@ def step_annotate(data: dict, ctx: dict) -> None:
     columns = st.columns(3)
     chosen_voice = columns[0].selectbox(t("wizard.step.annotate.voice"), voice_ids)
     role = columns[1].selectbox(
-        t("wizard.step.annotate.role"), ROLES, format_func=option_label,
-        help=f"{t('wizard.step.annotate.role_help')}\n\n{help_text(ROLES)}",
+        t("wizard.step.annotate.role"), ROLES,
+        format_func=lambda e, _lang=lang: option_label(e, _lang),
+        help=f"{t('wizard.step.annotate.role_help')}\n\n{help_text(ROLES, lang)}",
     )
     theme_id = columns[2].text_input(t("wizard.step.annotate.theme"), "", help=t("wizard.step.annotate.theme_help"))
     techniques = st.multiselect(
-        t("wizard.step.annotate.techniques"), TECHNIQUES, default=["UNKNOWN"], format_func=option_label,
-        help=f"{t('wizard.step.annotate.techniques_help')}\n\n{help_text(TECHNIQUES)}",
+        t("wizard.step.annotate.techniques"), TECHNIQUES, default=["UNKNOWN"],
+        format_func=lambda e, _lang=lang: option_label(e, _lang),
+        help=f"{t('wizard.step.annotate.techniques_help')}\n\n{help_text(TECHNIQUES, lang)}",
     )
     columns = st.columns(4)
     confidence = columns[0].slider(t("wizard.step.annotate.confidence"), 0.0, 1.0, 0.75, 0.01)
@@ -460,8 +464,11 @@ def step_handoff(data: dict, ctx: dict) -> None:
     target = columns[1].selectbox(t("wizard.step.handoff.target"), voice_ids, key="handoff_target")
     handoff_start = columns[2].number_input(t("wizard.step.handoff.start"), min_value=0.0, value=0.0, step=0.5)
     columns = st.columns(3)
+    lang = ctx["lang"]
     handoff_type = columns[0].selectbox(
-        t("wizard.step.handoff.type"), HANDOFF_TYPES, format_func=option_label, help=help_text(HANDOFF_TYPES)
+        t("wizard.step.handoff.type"), HANDOFF_TYPES,
+        format_func=lambda e, _lang=lang: option_label(e, _lang),
+        help=help_text(HANDOFF_TYPES, lang),
     )
     handoff_theme = columns[1].text_input(t("wizard.step.handoff.theme"), "")
     handoff_confidence = columns[2].slider(t("wizard.step.handoff.confidence"), 0.0, 1.0, 0.7, 0.01)
@@ -549,16 +556,23 @@ STEP_RENDERERS = {
 # ----------------------------------------------------------------------- main
 
 
-def render_sidebar(data: dict) -> None:
+def render_sidebar(data: dict, lang: str) -> None:
     with st.sidebar:
+        # format_func closures bind the language explicitly: Streamlit (and
+        # AppTest) may call them outside the script run, where the ambient
+        # session state is not available.
         st.selectbox(
             t("app.lang_label"), list(SUPPORTED_LANGS), key="lang",
-            format_func=lambda code: t(f"app.lang.{code}"), on_change=_sync_language,
+            format_func=lambda code, _lang=lang: t(f"app.lang.{code}", lang=_lang),
+            on_change=_sync_language,
         )
         st.caption(st.session_state.get("autosave_status", t("autosave.never")))
 
         with st.expander(t("sidebar.metadata"), expanded=True):
-            data["song_id"] = st.text_input(t("sidebar.field.song_id"), data.get("song_id", ""))
+            # song_id is derived: for a new draft it comes from the Segment ID
+            # field, otherwise from the file. Editing it here would desync the
+            # file name and the note_events lookup, which is keyed by song_id.
+            st.text_input(t("sidebar.field.song_id"), data.get("song_id", ""), disabled=True)
             data["annotation"]["annotator"] = st.text_input(
                 t("sidebar.field.annotator"), data["annotation"].get("annotator") or load_prefs().get("annotator", "")
             )
@@ -595,6 +609,7 @@ def render_sidebar(data: dict) -> None:
 
 
 def render_stepper(data: dict, ctx: dict) -> str:
+    lang = ctx["lang"]
     status = wizard.step_status(data, ctx)
     total = len(wizard.STEP_IDS)
     done = wizard.completed_count(status)
@@ -602,9 +617,9 @@ def render_stepper(data: dict, ctx: dict) -> str:
 
     index = st.session_state.get("step_index", 0)
 
-    def _label(step_id: str) -> str:
-        mark = t("wizard.step_done") if status[step_id] else t("wizard.step_todo")
-        return f"{wizard.STEP_IDS.index(step_id) + 1}. {wizard.step_name(step_id)} [{mark}]"
+    def _label(step_id: str, _lang: str = lang) -> str:
+        mark = t("wizard.step_done", lang=_lang) if status[step_id] else t("wizard.step_todo", lang=_lang)
+        return f"{wizard.STEP_IDS.index(step_id) + 1}. {wizard.step_name(step_id, _lang)} [{mark}]"
 
     columns = st.columns([1, 3, 1])
     if columns[0].button(t("wizard.prev"), disabled=index == 0):
@@ -648,11 +663,16 @@ def main() -> None:
         render_quickstart()
         return
 
+    lang = st.session_state["lang"]
     files = annotation_files()
     options = [str(p.relative_to(ROOT)) for p in files] + [NEW_DRAFT]
+    # A stable key is required: autosave creates the draft file mid-session,
+    # which changes `options`. Without a key Streamlit rebuilds the widget, the
+    # selection snaps back to the first entry (the read-only example) and the
+    # annotator is thrown out of the segment they were working on.
     selected = st.sidebar.selectbox(
-        t("sidebar.song"), options,
-        format_func=lambda value: t("sidebar.new_draft") if value == NEW_DRAFT else value,
+        t("sidebar.song"), options, key="song_choice",
+        format_func=lambda value, _lang=lang: t("sidebar.new_draft", lang=_lang) if value == NEW_DRAFT else value,
     )
 
     new_song_id = "new_song"
@@ -664,9 +684,11 @@ def main() -> None:
 
     data = load_working_copy(selected, ann_path, new_song_id)
     data.setdefault("annotation", {})
+    if selected == NEW_DRAFT:
+        data["song_id"] = new_song_id
     read_only = ann_path == EXAMPLE
 
-    render_sidebar(data)
+    render_sidebar(data, lang)
     st.caption(t("app.caption"))
     if read_only:
         st.info(t("quickstart.example_notice"))
@@ -676,6 +698,7 @@ def main() -> None:
         note_data = example_note_data()
 
     ctx = {
+        "lang": lang,
         "note_data": note_data,
         "audio_available": bool(data.get("audio_path") and (ROOT / data["audio_path"]).is_file()),
         "report": check_annotation_consistency(data),
