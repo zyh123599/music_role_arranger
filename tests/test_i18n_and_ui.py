@@ -80,15 +80,71 @@ def test_terms_have_labels_in_both_languages():
             assert entry.get(field), f"{enum_id} missing {field}"
 
 
-def test_undefined_descriptions_are_marked_not_invented():
-    """The 18 techniques and INNER_VOICE have no authoritative definition."""
+ALLOWED_DESC_SOURCES = {
+    "extracted:notes/annotation_guideline.md",
+    "extracted:notes/first_annotation_protocol.md",
+    "drafted:standard-theory",
+    "drafted:needs-project-decision",
+}
+
+
+def test_every_term_declares_a_known_provenance():
+    for enum_id, entry in load_terms().items():
+        source = entry.get("desc_source")
+        assert source in ALLOWED_DESC_SOURCES, f"{enum_id} has desc_source={source!r}"
+
+
+def test_every_term_now_has_a_real_description():
+    for enum_id, entry in load_terms().items():
+        for field in ("zh_desc", "en_desc"):
+            assert entry[field] != UNDEFINED_MARK, f"{enum_id}.{field} still undefined"
+        assert description(enum_id, "zh") is not None
+        assert description(enum_id, "en") is not None
+
+
+def test_extracted_definitions_really_appear_in_the_cited_document():
+    """A definition claiming to be 'extracted' must be findable in its source.
+
+    Without this, a tool-drafted definition could quietly acquire an
+    authoritative provenance label.
+    """
+    for enum_id, entry in load_terms().items():
+        source = entry["desc_source"]
+        if not source.startswith("extracted:"):
+            continue
+        document = (ROOT / source.split(":", 1)[1]).read_text(encoding="utf-8")
+        # The docs terminate definitions with varying punctuation.
+        for field in ("zh_desc", "en_desc"):
+            core = entry[field].rstrip("。；;. ")
+            if core and core in document:
+                break
+        else:
+            raise AssertionError(f"{enum_id}: neither description found in {source}")
+
+
+def test_terms_needing_a_project_decision_say_so_in_both_languages():
     terms = load_terms()
-    assert terms["INNER_VOICE"]["zh_desc"] == UNDEFINED_MARK
-    for technique in TECHNIQUES:
-        assert terms[technique]["zh_desc"] == UNDEFINED_MARK
-        assert terms[technique]["en_desc"] == UNDEFINED_MARK
-    assert description("ARPEGGIO", "zh") is None
-    assert description("PRIMARY_MELODY", "zh") is not None
+    needing = {e for e, v in terms.items() if v["desc_source"] == "drafted:needs-project-decision"}
+    assert needing == {
+        "BROKEN_CHORD", "BASS_LINE", "COUNTERPOINT", "ORNAMENT_FIGURE",
+        "FILL", "INNER_VOICE", "OTHER", "UNKNOWN",
+    }
+    # OTHER/UNKNOWN are policy questions phrased as a contrast, not a boundary.
+    for enum_id in needing - {"OTHER", "UNKNOWN"}:
+        assert "裁定" in terms[enum_id]["zh_desc"], f"{enum_id} zh_desc hides the open question"
+        assert "ruling" in terms[enum_id]["en_desc"], f"{enum_id} en_desc hides the open question"
+
+
+def test_missing_description_still_degrades_gracefully(monkeypatch):
+    """The [?] path must survive for any enum added without a definition."""
+    import src.ui.terms as terms_module
+
+    monkeypatch.setattr(
+        terms_module, "load_terms",
+        lambda: {"FUTURE_ENUM": {"zh_label": "x", "en_label": "x", "zh_desc": UNDEFINED_MARK, "en_desc": UNDEFINED_MARK}},
+    )
+    assert terms_module.description("FUTURE_ENUM", "zh") is None
+    assert terms_module.undefined_ids(["FUTURE_ENUM"]) == ["FUTURE_ENUM"]
 
 
 def test_option_label_keeps_the_enum_id_verbatim():

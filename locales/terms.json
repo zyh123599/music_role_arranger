@@ -3,188 +3,219 @@
     "zh_label": "主旋律",
     "en_label": "Primary Melody",
     "zh_desc": "当前的核心旋律，或承载主题的声部线条。",
-    "en_desc": "current core melody or theme-bearing stream."
+    "en_desc": "current core melody or theme-bearing stream.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "COUNTER_MELODY": {
     "zh_label": "副旋律",
     "en_label": "Counter Melody",
     "zh_desc": "独立的次要旋律、应答句或对位线条。",
-    "en_desc": "independent secondary melody, response, or counterpoint."
+    "en_desc": "independent secondary melody, response, or counterpoint.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "ACCOMPANIMENT": {
     "zh_label": "伴奏",
     "en_label": "Accompaniment",
     "zh_desc": "和声性或节奏性的支撑。",
-    "en_desc": "harmonic or rhythmic support."
+    "en_desc": "harmonic or rhythmic support.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "BASS": {
     "zh_label": "低音",
     "en_label": "Bass",
     "zh_desc": "低音基础，或根音走向的线条。",
-    "en_desc": "bass foundation or root-motion line."
+    "en_desc": "bass foundation or root-motion line.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "ORNAMENT": {
     "zh_label": "装饰音",
     "en_label": "Ornament",
     "zh_desc": "装饰、华彩，或短小而突出的修饰音型。",
-    "en_desc": "ornament, flourish, or short salient decorative figure."
+    "en_desc": "ornament, flourish, or short salient decorative figure.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "FILL_TRANSITION": {
     "zh_label": "填充 / 过渡",
     "en_label": "Fill or Transition",
     "zh_desc": "填充、跑动、过渡或连接性的音型。",
-    "en_desc": "fill, run, transition, or connective gesture."
+    "en_desc": "fill, run, transition, or connective gesture.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
   "INNER_VOICE": {
     "zh_label": "内声部",
     "en_label": "Inner Voice",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "在音区上位于最高声部与低音声部之间的声部流，承担和声或线条材料，但不是当前的主旋律。它与 ACCOMPANIMENT、COUNTER_MELODY 的边界需项目裁定。",
+    "en_desc": "A voice stream lying in register between the top voice and the bass, carrying harmonic or linear material without being the current primary melody. Its boundary against ACCOMPANIMENT and COUNTER_MELODY needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "AMBIGUOUS_NONE": {
     "zh_label": "歧义 / 无主旋律",
     "en_label": "Ambiguous or None",
     "zh_desc": "共享的、有歧义的，或不存在唯一主旋律。",
-    "en_desc": "shared, ambiguous, or no unique primary melody."
+    "en_desc": "shared, ambiguous, or no unique primary melody.",
+    "desc_source": "extracted:notes/annotation_guideline.md"
   },
 
   "LYRICAL_PHRASE": {
     "zh_label": "歌唱性乐句",
     "en_label": "Lyrical Phrase",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "可以唱出来的连贯乐句：音符时值较长、以级进为主、有清晰的乐句呼吸。它是判断主旋律的证据，但不等于主旋律。",
+    "en_desc": "A singable, connected phrase: longer note values, mostly stepwise motion, clear phrase breathing. Evidence for PRIMARY_MELODY, never proof of it.",
+    "desc_source": "drafted:standard-theory"
   },
   "ARPEGGIO": {
     "zh_label": "琶音",
     "en_label": "Arpeggio",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "和弦音依次奏出而非同时奏出，通常沿一个方向、跨越较宽音区连续展开。",
+    "en_desc": "The notes of a chord sounded one after another rather than together, usually sweeping in one direction across a wide register.",
+    "desc_source": "drafted:standard-theory"
   },
   "BROKEN_CHORD": {
     "zh_label": "分解和弦",
     "en_label": "Broken Chord",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "和弦音在时间上被拆开，构成一个音区跨度较窄、随每个和声反复出现的固定音型。与 ARPEGGIO 的分界（跨度与是否连续展开）需项目裁定。",
+    "en_desc": "A chord separated in time into a fixed figuration of narrow span, repeated under each harmony. Where it ends and ARPEGGIO begins needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "BLOCK_CHORD": {
     "zh_label": "柱式和弦",
     "en_label": "Block Chord",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "三个或以上的音同时发声，构成纵向和声。",
+    "en_desc": "Three or more notes attacked simultaneously as a vertical harmony.",
+    "desc_source": "drafted:standard-theory"
   },
   "ALBERTI_BASS": {
     "zh_label": "阿尔贝蒂低音",
     "en_label": "Alberti Bass",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "一种特定的分解和弦伴奏音型，按「低—高—中—高」的次序反复。",
+    "en_desc": "A specific broken-chord accompaniment figure repeating the order low, high, middle, high.",
+    "desc_source": "drafted:standard-theory"
   },
   "SCALE_RUN": {
     "zh_label": "音阶跑动",
     "en_label": "Scale Run",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "快速、以级进为主、沿单一方向穿过音阶的走句。",
+    "en_desc": "A fast, mostly stepwise passage running through a scale in one direction.",
+    "desc_source": "drafted:standard-theory"
   },
   "CHROMATIC_RUN": {
     "zh_label": "半音跑动",
     "en_label": "Chromatic Run",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "以半音为主要音程的走句。",
+    "en_desc": "A run moving predominantly by semitones.",
+    "desc_source": "drafted:standard-theory"
   },
   "OCTAVE_DOUBLING": {
     "zh_label": "八度加厚",
     "en_label": "Octave Doubling",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "同一条线条在八度上被平行加厚：它只增加厚度，不构成一个独立声部。",
+    "en_desc": "The same line reinforced in parallel octaves: it thickens the line rather than adding an independent voice.",
+    "desc_source": "drafted:standard-theory"
   },
   "REPEATED_NOTE": {
     "zh_label": "同音反复",
     "en_label": "Repeated Note",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "同一音高上的连续反复击奏。",
+    "en_desc": "Consecutive attacks on the same pitch.",
+    "desc_source": "drafted:standard-theory"
   },
   "PEDAL_TONE": {
     "zh_label": "持续音",
     "en_label": "Pedal Tone",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "一个持续或反复重击的音，其周围的和声不断变化。它不限于低音声部。",
+    "en_desc": "A pitch sustained or repeatedly re-struck while the harmony around it changes. It is not restricted to the bass.",
+    "desc_source": "drafted:standard-theory"
   },
   "BASS_LINE": {
     "zh_label": "低音线条",
     "en_label": "Bass Line",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "最低声部中具有旋律轮廓的线条，勾勒和声根音与低音走向。它描述写法；对应的功能判断请用角色 BASS。二者的分工需项目裁定。",
+    "en_desc": "A melodically shaped lowest line outlining harmonic roots and bass motion. It describes the writing; the functional call belongs to the BASS role. The division of labour needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "COUNTERPOINT": {
     "zh_label": "对位",
     "en_label": "Counterpoint",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "两条或以上在节奏与旋律上相互独立的线条同时进行。它描述写法；对应的功能判断请用角色 COUNTER_MELODY。二者的分工需项目裁定。",
+    "en_desc": "Two or more lines sounding together while staying rhythmically and melodically independent. It describes the writing; the functional call belongs to the COUNTER_MELODY role. The division of labour needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "ORNAMENT_FIGURE": {
     "zh_label": "装饰音型",
     "en_label": "Ornament Figure",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "依附于结构音的短小装饰音型，如颤音、波音、回音、倚音。它描述写法；对应的功能判断请用角色 ORNAMENT。二者的分工需项目裁定。",
+    "en_desc": "A short decorative figure attached to a structural note: trill, mordent, turn, grace notes. It describes the writing; the functional call belongs to the ORNAMENT role. The division of labour needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "FILL": {
     "zh_label": "填充",
     "en_label": "Fill",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "在主线条休止的空隙里填入的短小音型，常出现在乐句末尾。它描述写法；对应的功能判断请用角色 FILL_TRANSITION。二者的分工需项目裁定。",
+    "en_desc": "A short gesture filling a gap where the main line rests, typically at the end of a phrase. It describes the writing; the functional call belongs to the FILL_TRANSITION role. The division of labour needs a project ruling.",
+    "desc_source": "drafted:needs-project-decision"
   },
   "CADENTIAL_FIGURE": {
     "zh_label": "终止式音型",
     "en_label": "Cadential Figure",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "标示终止式、用于收束乐句的程式化音型。",
+    "en_desc": "A stereotyped figure that marks a cadence and closes a phrase.",
+    "desc_source": "drafted:standard-theory"
   },
   "TREMOLO": {
     "zh_label": "震音",
     "en_label": "Tremolo",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "单音的快速反复，或两音之间的快速交替，制造持续震颤的音响。",
+    "en_desc": "Rapid reiteration of a single note, or rapid alternation between two notes, producing a sustained shimmer.",
+    "desc_source": "drafted:standard-theory"
   },
   "OTHER": {
     "zh_label": "其他",
     "en_label": "Other",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "可以明确辨认、但本表任何一项都不覆盖的写法。请在 notes 中描述。与 UNKNOWN 的区别：OTHER 是「认得出，但没有对应标签」。",
+    "en_desc": "A technique you can clearly identify but which no label in this list covers. Describe it in the notes. Unlike UNKNOWN, OTHER means \"recognised, but unlisted\".",
+    "desc_source": "drafted:needs-project-decision"
   },
   "UNKNOWN": {
     "zh_label": "未知",
     "en_label": "Unknown",
-    "zh_desc": "[?]",
-    "en_desc": "[?]"
+    "zh_desc": "无法判断写法时的默认值。与 OTHER 的区别：UNKNOWN 是「看不出来」。",
+    "en_desc": "The default when the technique cannot be determined. Unlike OTHER, UNKNOWN means \"could not tell\".",
+    "desc_source": "drafted:needs-project-decision"
   },
 
   "DIRECT": {
     "zh_label": "直接交接",
     "en_label": "Direct",
     "zh_desc": "直接交给另一个声部。",
-    "en_desc": "handed directly to another voice."
+    "en_desc": "handed directly to another voice.",
+    "desc_source": "extracted:notes/first_annotation_protocol.md"
   },
   "OVERLAP": {
     "zh_label": "重叠交接",
     "en_label": "Overlap",
     "zh_desc": "两个声部有重叠。",
-    "en_desc": "the two voices overlap."
+    "en_desc": "the two voices overlap.",
+    "desc_source": "extracted:notes/first_annotation_protocol.md"
   },
   "CALL_RESPONSE": {
     "zh_label": "问答式",
     "en_label": "Call and Response",
     "zh_desc": "问答式交接。",
-    "en_desc": "call-and-response handoff."
+    "en_desc": "call-and-response handoff.",
+    "desc_source": "extracted:notes/first_annotation_protocol.md"
   },
   "GRADUAL": {
     "zh_label": "渐变交接",
     "en_label": "Gradual",
     "zh_desc": "逐渐转移。",
-    "en_desc": "gradual transfer."
+    "en_desc": "gradual transfer.",
+    "desc_source": "extracted:notes/first_annotation_protocol.md"
   },
   "AMBIGUOUS": {
     "zh_label": "边界不清",
     "en_label": "Ambiguous",
     "zh_desc": "边界不清。",
-    "en_desc": "the boundary is unclear."
+    "en_desc": "the boundary is unclear.",
+    "desc_source": "extracted:notes/first_annotation_protocol.md"
   }
 }

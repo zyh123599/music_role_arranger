@@ -2,8 +2,9 @@
 """Regenerate GLOSSARY_REVIEW.md from constants.py and locales/terms.json.
 
 The table is generated rather than hand-written so the enum list can never
-drift from the code. Provenance is derived, not asserted: an entry counts as
-extracted only when a source document actually carries its definition.
+drift from the code. Provenance is not guessed: every term declares its own
+``desc_source``, so a tool-drafted definition can never be mistaken for one
+extracted from a project document.
 """
 from __future__ import annotations
 
@@ -18,23 +19,27 @@ from src.schemas.constants import HANDOFF_TYPES, ROLES, TECHNIQUES
 
 UNDEFINED = "[?]"
 
-# Where each definition came from. Roles were written in English in the
-# guideline; handoff types were written in Chinese in the protocol.
-ROLE_SOURCE = "notes/annotation_guideline.md"
-HANDOFF_SOURCE = "notes/first_annotation_protocol.md"
+EXTRACTED = "extracted:"
+DRAFTED_STANDARD = "drafted:standard-theory"
+NEEDS_DECISION = "drafted:needs-project-decision"
+
+PROVENANCE_LABEL = {
+    DRAFTED_STANDARD: "✏️ 工具起草（通用乐理）**待审**",
+    NEEDS_DECISION: "⚠️ 工具起草，**边界需项目裁定**",
+}
 
 
-def provenance(enum_id: str, entry: dict[str, str], group: str) -> str:
+def provenance(entry: dict[str, str]) -> str:
     if entry.get("zh_desc", UNDEFINED) == UNDEFINED:
-        return "❓ **无权威定义** / no authoritative definition — 待人工补充"
-    if group == "role":
-        return f"✅ 定义提取自 `{ROLE_SOURCE}`（英文原文）；中文为译文"
-    if group == "handoff":
-        return f"✅ 定义提取自 `{HANDOFF_SOURCE}`（中文原文）；英文为译文"
-    return "✅ extracted"
+        return "❓ **无权威定义** — 待人工补充"
+    source = entry.get("desc_source", "")
+    if source.startswith(EXTRACTED):
+        doc = source[len(EXTRACTED):]
+        return f"✅ 定义提取自 `{doc}`"
+    return PROVENANCE_LABEL.get(source, f"❔ 未声明来源（`{source or 'missing'}`）")
 
 
-def table(title: str, enum_ids: list[str], terms: dict, group: str) -> list[str]:
+def table(title: str, enum_ids: list[str], terms: dict) -> list[str]:
     lines = [f"## {title}（{len(enum_ids)} 项）", ""]
     lines.append("| enum_id | 中文标签 | English label | 描述来源 / provenance |")
     lines.append("|---|---|---|---|")
@@ -42,26 +47,26 @@ def table(title: str, enum_ids: list[str], terms: dict, group: str) -> list[str]
         entry = terms.get(enum_id, {})
         lines.append(
             f"| `{enum_id}` | {entry.get('zh_label', '—')} | {entry.get('en_label', '—')} "
-            f"| {provenance(enum_id, entry, group)} |"
+            f"| {provenance(entry)} |"
         )
     lines.append("")
-    defined = [e for e in enum_ids if terms.get(e, {}).get("zh_desc", UNDEFINED) != UNDEFINED]
-    lines.append("### 已提取的定义")
+    lines.append("### 定义全文")
     lines.append("")
-    if not defined:
-        lines.append("（本组无任何权威定义。）")
-        lines.append("")
-    for enum_id in defined:
-        entry = terms[enum_id]
-        lines.append(f"- **`{enum_id}`**")
-        lines.append(f"  - zh: {entry['zh_desc']}")
-        lines.append(f"  - en: {entry['en_desc']}")
+    for enum_id in enum_ids:
+        entry = terms.get(enum_id, {})
+        lines.append(f"- **`{enum_id}`** — {provenance(entry)}")
+        lines.append(f"  - zh: {entry.get('zh_desc', UNDEFINED)}")
+        lines.append(f"  - en: {entry.get('en_desc', UNDEFINED)}")
     lines.append("")
     return lines
 
 
 def main() -> int:
     terms = json.loads((ROOT / "locales/terms.json").read_text(encoding="utf-8"))
+
+    extracted = [e for e, v in terms.items() if v.get("desc_source", "").startswith(EXTRACTED)]
+    standard = [e for e, v in terms.items() if v.get("desc_source") == DRAFTED_STANDARD]
+    decision = [e for e, v in terms.items() if v.get("desc_source") == NEEDS_DECISION]
     undefined = [e for e, v in terms.items() if v.get("zh_desc", UNDEFINED) == UNDEFINED]
 
     out: list[str] = [
@@ -73,33 +78,53 @@ def main() -> int:
         "## 审定须知",
         "",
         "1. **所有中英标签均为工具起草，审定前一律视为草稿。**",
-        "2. 5 个 JSON Schema 的枚举**不带任何 `description`**，因此描述文本只能从 notes 文档提取。",
-        f"3. 全部 {len(terms)} 条术语中，**{len(undefined)} 条没有任何权威定义**，其描述填 `{UNDEFINED}`。",
-        "   按任务要求，工具**未自行编造音乐学定义**，请人工补充。",
+        "2. 5 个 JSON Schema 的枚举**不带任何 `description`**，因此没有任何定义能直接从",
+        "   schema 提取。下表的来源标记区分三种情况：",
+        "",
+        f"   - ✅ **定义提取自项目文档**（{len(extracted)} 条）：原文见对应文件，可直接采信。",
+        f"   - ✏️ **工具起草，通用乐理**（{len(standard)} 条）：属音乐学常识，但仍需你确认",
+        "     其表述符合本项目的标注口径。",
+        f"   - ⚠️ **工具起草，边界需项目裁定**（{len(decision)} 条）：**这些不是靠乐理常识能定死的**，",
+        "     它们的边界取决于本项目自己的取舍，必须由你拍板。",
+        "",
+        "3. 枚举 ID 是数据层的一部分，**永不翻译**；本表只影响界面显示。",
         "4. 唯一给出角色定义的 `notes/annotation_guideline.md` 自称 "
         "\"initial draft for Phase 0 ... should be revised\"，",
         "   且其技法列表使用了**已不存在的旧枚举名**（`REPEATED_PATTERN`、`ORNAMENTAL_FIGURE`、",
-        "   `FILL_OR_TRANSITION`、`IMITATION_OR_COUNTERPOINT`）。审定角色定义时请一并确认其时效性。",
-        "5. 枚举 ID 是数据层的一部分，**永不翻译**；本表只影响界面显示。",
-        "",
-        "## 待补充定义的条目",
-        "",
-        f"共 {len(undefined)} 条：",
+        "   `FILL_OR_TRANSITION`、`IMITATION_OR_COUNTERPOINT`）。采信其角色定义时请一并确认时效性。",
         "",
     ]
-    out += [f"- `{e}`" for e in sorted(undefined)]
+
+    if undefined:
+        out += ["> 仍有条目没有任何描述：" + ", ".join(f"`{e}`" for e in sorted(undefined)), ""]
+
     out += [
+        "## ⚠️ 需要你裁决的条目",
         "",
-        "其中 `INNER_VOICE` 尤其值得注意：它是 8 个角色之一，却在全项目任何文档中都没有定义"
-        "（`annotation_guideline.md` 的角色列表成文于该枚举加入之前）。",
+        f"共 {len(decision)} 条。工具已给出建议表述，但括号中的判断只有项目方能做：",
+        "",
+        "| enum_id | 待裁决的问题 |",
+        "|---|---|",
+        "| `BROKEN_CHORD` | 与 `ARPEGGIO` 的分界：以音区跨度、是否连续展开，还是以是否随和声反复为准？ |",
+        "| `BASS_LINE` | 技法 `BASS_LINE` 与角色 `BASS` 的分工：技法只描述写法、角色才描述功能？ |",
+        "| `COUNTERPOINT` | 技法 `COUNTERPOINT` 与角色 `COUNTER_MELODY` 的分工同上。 |",
+        "| `ORNAMENT_FIGURE` | 技法 `ORNAMENT_FIGURE` 与角色 `ORNAMENT` 的分工同上。 |",
+        "| `FILL` | 技法 `FILL` 与角色 `FILL_TRANSITION` 的分工同上。 |",
+        "| `INNER_VOICE` | 作为角色，它与 `ACCOMPANIMENT`、`COUNTER_MELODY` 的边界在哪？ |",
+        "| `OTHER` | 是否确认为「认得出但无对应标签」？是否要求必填 notes？ |",
+        "| `UNKNOWN` | 是否确认为「看不出来」，且与 `OTHER` 互斥？ |",
+        "",
+        "这四组「技法 vs 角色」同名冲突（`BASS_LINE`/`BASS`、`COUNTERPOINT`/`COUNTER_MELODY`、",
+        "`ORNAMENT_FIGURE`/`ORNAMENT`、`FILL`/`FILL_TRANSITION`）是同一个设计问题的四个面：",
+        "**技法描述写法、角色描述功能**。工具已按此原则起草，但该原则本身需要你确认。",
         "",
         "---",
         "",
     ]
 
-    out += table("角色 Roles", ROLES, terms, "role")
-    out += table("技法 Techniques", TECHNIQUES, terms, "technique")
-    out += table("交接类型 Handoff Types", HANDOFF_TYPES, terms, "handoff")
+    out += table("角色 Roles", ROLES, terms)
+    out += table("技法 Techniques", TECHNIQUES, terms)
+    out += table("交接类型 Handoff Types", HANDOFF_TYPES, terms)
 
     out += [
         "---",
@@ -114,7 +139,11 @@ def main() -> int:
 
     path = ROOT / "GLOSSARY_REVIEW.md"
     path.write_text("\n".join(out), encoding="utf-8")
-    print(f"Wrote {path} ({len(terms)} terms, {len(undefined)} awaiting definition)")
+    print(
+        f"Wrote {path}: {len(terms)} terms "
+        f"({len(extracted)} extracted, {len(standard)} drafted-standard, "
+        f"{len(decision)} need a project decision, {len(undefined)} undefined)"
+    )
     return 0
 
 
