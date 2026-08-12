@@ -845,3 +845,37 @@ Tests: `conda run -n lead_inst python -m pytest -q` -> `50 passed` (was 39).
 
 Next: annotate `hard_002` in the wizard as the schema/UX stress test. The
 terminology blocker is cleared.
+
+## 2026-08-12 First Annotation Walkthrough and Tool Fixes
+
+Walked the annotator through `hard_001` end to end. The wizard produced wrong
+data at step 4, so annotation stopped and the tool was fixed instead.
+
+What went wrong, in the order it was hit:
+
+- The app opens on the read-only example, because `annotation_files()` sorted
+  it first. Every control is inert there, which reads as a broken tool.
+- Step 4 had a stage button and a commit button. Committing after each voice
+  split one time window into two single-voice segments.
+- The window end accepted 23s on a 20s clip. Neither the schema nor the
+  consistency check bounded it.
+- The bar-length presets are fixed second counts that never read the tempo.
+- Voice streams could not be deleted, so the three seeded from the unreliable
+  melody/accomp prior had to stay.
+- There was no way to hear one track alone, which is the most direct way to
+  tell a melody from an accompaniment.
+
+All six are fixed, plus the technique multiselect now applies the UNKNOWN
+exclusivity ruling before writing rather than warning afterwards. Display
+layer and consistency checks only; no schema or export change. Details in
+`CHANGES.md` §八.
+
+Tests: 50 -> 56. The step-4 regression drives the real UI through
+`streamlit.testing.v1.AppTest` and asserts one save yields one segment holding
+every voice.
+
+Not fixed, and now the most expensive gap: a saved window cannot be edited,
+only deleted and redone. Correcting one wrong end time costs re-entering every
+voice. Recorded in `TODO.md`.
+
+Next: redo the `hard_001` annotation on the rebuilt step 4.

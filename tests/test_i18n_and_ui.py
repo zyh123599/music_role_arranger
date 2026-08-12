@@ -426,6 +426,92 @@ def test_autosaving_a_new_draft_does_not_reset_the_selection(scratch_draft, tmp_
     assert not app.exception, [str(e) for e in app.exception]
 
 
+# ------------------------------------------- step 4 usability regressions
+
+
+def test_example_is_not_the_default_selection():
+    """The read-only example sorted first, so the app opened onto dead controls."""
+    module = _load_app_module()
+    files = module.annotation_files()
+    if len(files) < 2:
+        pytest.skip("needs at least one real draft alongside the example")
+    assert files[0] != module.EXAMPLE, "app would open on the read-only example"
+    assert module.EXAMPLE in files, "the example must still be reachable"
+
+
+def test_saving_a_window_writes_one_segment_holding_every_voice(scratch_draft, tmp_path, monkeypatch):
+    """Regression: the annotator produced one single-voice segment per click.
+
+    Staging and committing were separate buttons, so committing after each
+    voice split one time window across several segments. There is now a single
+    save, and it must carry all of the window's voices.
+    """
+    app = _new_draft_app(tmp_path, monkeypatch, scratch_draft)
+    _widget(app.selectbox, "Jump to step").select("voices").run()
+    _widget(app.button, "Add track").click().run()
+    for voice_id in ("piano_upper_1", "piano_lower_1"):
+        _widget(app.text_input, "New voice_id").set_value(voice_id).run()
+        _widget(app.button, "Add voice stream").click().run()
+    assert len(app.session_state["work"]["voice_streams"]) == 2
+
+    _widget(app.selectbox, "Jump to step").select("annotate").run()
+    app.session_state["an_role_piano_upper_1"] = "PRIMARY_MELODY"
+    app.session_state["an_role_piano_lower_1"] = "ACCOMPANIMENT"
+    app.run()
+    _widget(app.button, "Save this window (writes every voice at once)").click().run()
+
+    segments = app.session_state["work"]["segments"]
+    assert len(segments) == 1, f"one save must mean one segment, got {len(segments)}"
+    assert [v["voice_id"] for v in segments[0]["voices"]] == ["piano_upper_1", "piano_lower_1"]
+    assert [v["role"] for v in segments[0]["voices"]] == ["PRIMARY_MELODY", "ACCOMPANIMENT"]
+    assert not app.exception, [str(e) for e in app.exception]
+
+
+def test_an_excluded_voice_is_left_out_of_the_segment(scratch_draft, tmp_path, monkeypatch):
+    """Not every stream sounds in every window; unticking must drop it."""
+    app = _new_draft_app(tmp_path, monkeypatch, scratch_draft)
+    _widget(app.selectbox, "Jump to step").select("voices").run()
+    _widget(app.button, "Add track").click().run()
+    for voice_id in ("piano_upper_1", "piano_inner_1"):
+        _widget(app.text_input, "New voice_id").set_value(voice_id).run()
+        _widget(app.button, "Add voice stream").click().run()
+
+    _widget(app.selectbox, "Jump to step").select("annotate").run()
+    app.session_state["an_inc_piano_inner_1"] = False
+    app.run()
+    _widget(app.button, "Save this window (writes every voice at once)").click().run()
+
+    voices = app.session_state["work"]["segments"][0]["voices"]
+    assert [v["voice_id"] for v in voices] == ["piano_upper_1"]
+
+
+def test_unknown_is_dropped_when_a_real_technique_is_chosen():
+    """The exclusivity ruling is applied before the value reaches the segment."""
+    module = _load_app_module()
+    assert module.effective_techniques(["UNKNOWN", "ARPEGGIO"]) == ["ARPEGGIO"]
+    assert module.effective_techniques(["ARPEGGIO", "SCALE_RUN"]) == ["ARPEGGIO", "SCALE_RUN"]
+    assert module.effective_techniques(["UNKNOWN"]) == ["UNKNOWN"]
+    assert module.effective_techniques([]) == ["UNKNOWN"], "an empty choice means 'could not tell'"
+
+
+def test_a_window_past_the_audio_is_reported():
+    """Nothing caught the 23s window on a 20s clip: the schema bounds neither end."""
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["duration"] = 20.0
+    data["segments"][0]["start"] = 0.0
+    data["segments"][0]["end"] = 23.0
+    report = check_annotation_consistency(data)
+    assert "SEGMENT_BEYOND_DURATION" in _codes(report)
+
+
+def test_a_window_inside_the_audio_is_not_reported():
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["duration"] = 20.0
+    data["segments"][0]["start"] = 0.0
+    data["segments"][0]["end"] = 20.0
+    assert "SEGMENT_BEYOND_DURATION" not in _codes(check_annotation_consistency(data))
+
+
 @pytest.mark.parametrize("lang", SUPPORTED_LANGS)
 def test_app_runs_without_exception_in_each_language(lang, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))

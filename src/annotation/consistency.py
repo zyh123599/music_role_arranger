@@ -24,7 +24,14 @@ def check_annotation_consistency(data: dict[str, Any], features: dict[str, Any] 
     feature_by_voice = {f.get("voice_id"): f for f in (features or {}).get("voice_features", [])}
     segments = sorted(data.get("segments", []), key=lambda s: (float(s["start"]), float(s["end"])))
 
+    duration = data.get("duration")
+    duration = float(duration) if isinstance(duration, (int, float)) and duration > 0 else None
+
     for i, seg in enumerate(segments):
+        # A window reaching past the audio labels silence. Nothing else caught
+        # this: the schema bounds start/end at 0 but not at the clip length.
+        if duration is not None and float(seg["end"]) > duration + 0.05:
+            warnings.append({"code": "SEGMENT_BEYOND_DURATION", "message": f"{seg['segment_id']} ends at {seg['end']}s but the audio is {duration}s"})
         if i > 0:
             prev = segments[i - 1]
             if float(seg["start"]) < float(prev["end"]):

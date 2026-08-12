@@ -60,6 +60,51 @@ def _digest(midi_path: Path) -> str:
     return h.hexdigest()[:16]
 
 
+def single_track_midi(midi_path: Path, track_index: int) -> Path | None:
+    """Write a copy of ``midi_path`` keeping only one note-bearing track.
+
+    Tempo and time-signature metadata live on their own track in these files,
+    so every track that carries no notes is kept -- dropping them would play
+    the excerpt at the wrong speed.
+    """
+    import mido
+
+    source = mido.MidiFile(str(midi_path))
+    if not 0 <= track_index < len(source.tracks):
+        return None
+
+    out = mido.MidiFile(ticks_per_beat=source.ticks_per_beat, type=source.type)
+    for index, track in enumerate(source.tracks):
+        carries_notes = any(message.type == "note_on" for message in track)
+        if carries_notes and index != track_index:
+            continue
+        out.tracks.append(track)
+
+    target = cache_dir() / f"{midi_path.stem}.{_digest(midi_path)}.track{track_index}.mid"
+    out.save(str(target))
+    return target
+
+
+def track_preview_wav(midi_path: str | Path, track_index: int) -> dict[str, Any]:
+    """Render one track of ``midi_path`` on its own.
+
+    Hearing a single hand is the most direct way to tell a melody from an
+    accompaniment; the mixed preview cannot separate them.
+    """
+    midi = Path(midi_path)
+    if not midi.is_file():
+        return {"available": False, "wav_path": None, "reason": "missing_midi"}
+    if not dependencies_available():
+        return {"available": False, "wav_path": None, "reason": "missing_deps"}
+    try:
+        filtered = single_track_midi(midi, track_index)
+    except Exception as exc:  # pragma: no cover - depends on the MIDI payload
+        return {"available": False, "wav_path": None, "reason": f"split_failed: {exc}"}
+    if filtered is None:
+        return {"available": False, "wav_path": None, "reason": "no_such_track"}
+    return preview_wav(filtered)
+
+
 def preview_wav(midi_path: str | Path) -> dict[str, Any]:
     """Render ``midi_path`` to a cached WAV.
 

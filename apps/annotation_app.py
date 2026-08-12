@@ -12,7 +12,7 @@ from src.annotation.storage import empty_annotation, load_annotation, save_annot
 from src.media.midi_parser import parse_midi
 from src.schemas.constants import HANDOFF_TYPES, ROLES, TECHNIQUES
 from src.ui import wizard
-from src.ui.audio_preview import preview_wav
+from src.ui.audio_preview import preview_wav, track_preview_wav
 from src.ui.autosave import AutosaveSkipped, autosave_draft
 from src.ui.consistency_view import explain_report
 from src.ui.i18n import DEFAULT_LANG, SUPPORTED_LANGS, t
@@ -31,16 +31,21 @@ EXAMPLE = ROOT / "data/examples/synthetic_role_annotation.json"
 EXAMPLE_MIDI = ROOT / "data/examples/synthetic_example.mid"
 
 NEW_DRAFT = "__NEW_DRAFT__"
-WINDOW_UNITS = {"half_bar": 1.0, "one_bar": 2.0, "two_bars": 4.0, "free": 5.0}
 
 
 # ---------------------------------------------------------------- data access
 
 
 def annotation_files() -> list[Path]:
+    """Real drafts first, the read-only example last.
+
+    The example used to sort first and became the default selection, so the
+    app opened onto sample data with every control inert -- read as the tool
+    being broken rather than as a demo.
+    """
     files = sorted(ANNOTATIONS_DIR.glob("*.json")) if ANNOTATIONS_DIR.is_dir() else []
     if EXAMPLE.exists():
-        files.insert(0, EXAMPLE)
+        files.append(EXAMPLE)
     return files
 
 
@@ -167,7 +172,6 @@ def load_working_copy(selected: str, ann_path: Path, new_song_id: str) -> dict:
         else:
             st.session_state["work"] = load_annotation(ann_path)
         st.session_state["loaded_key"] = selected
-        st.session_state["pending_voices"] = []
         st.session_state["saved_once"] = False
         st.session_state["autosave_fingerprint"] = None
         st.session_state["autosave_time"] = None
@@ -241,6 +245,29 @@ def render_quickstart() -> None:
         st.rerun()
 
 
+def render_track_previews(data: dict, note_data: dict) -> None:
+    """Offer each note-bearing track as its own playable excerpt."""
+    midi = segment_midi_path(data.get("song_id", ""))
+    tracks = [track for track in note_data.get("tracks", []) if track.get("note_count")]
+    if not midi.is_file() or len(tracks) < 2:
+        return
+
+    st.markdown(f"**{t('wizard.step.listen.per_track')}**")
+    st.caption(t("wizard.step.listen.per_track_help"))
+    columns = st.columns(len(tracks))
+    for column, track in zip(columns, tracks):
+        # track_id is "track_<index>" as written by parse_midi.
+        index = int(str(track["track_id"]).rsplit("_", 1)[-1])
+        column.caption(
+            t("wizard.step.listen.track_caption", name=track.get("name") or track["track_id"], count=track["note_count"])
+        )
+        result = track_preview_wav(midi, index)
+        if result["available"]:
+            column.audio(result["wav_path"])
+        else:
+            column.caption(t("wizard.step.listen.per_track_unavailable", reason=result["reason"]))
+
+
 def render_audio(data: dict) -> bool:
     audio_path = data.get("audio_path", "")
     if audio_path and (ROOT / audio_path).is_file():
@@ -282,8 +309,14 @@ def step_listen(data: dict, ctx: dict) -> None:
         return
 
     st.caption(t("wizard.step.listen.note_count", count=len(note_data.get("note_events", []))))
+
+    render_track_previews(data, note_data)
+
     track_ids = [track["track_id"] for track in note_data.get("tracks", [])]
-    enabled = st.multiselect(t("wizard.step.listen.track_filter"), track_ids, default=track_ids)
+    enabled = st.multiselect(
+        t("wizard.step.listen.track_filter"), track_ids, default=track_ids,
+        help=t("wizard.step.listen.track_filter_help"),
+    )
     columns = st.columns(2)
     duration = float(note_data.get("duration") or 8.0)
     view_start = columns[0].number_input(t("wizard.step.listen.view_start"), min_value=0.0, value=0.0, step=0.5)
@@ -320,63 +353,136 @@ def step_voices(data: dict, ctx: dict) -> None:
         if new_voice and not any(v["voice_id"] == new_voice for v in data.setdefault("voice_streams", [])):
             data["voice_streams"].append({"voice_id": new_voice, "track_id": voice_track, "start": None, "end": None, "description": ""})
             st.rerun()
-    st.dataframe(data.get("voice_streams", []), use_container_width=True)
+
+    # Streams were add-only, so the three seeded from the melody/accomp split
+    # could not be cleared even when they matched nothing the annotator heard.
+    streams = data.get("voice_streams", [])
+    if not streams:
+        st.caption(t("wizard.step.voices.none_yet"))
+        return
+    used = {v["voice_id"] for seg in data.get("segments", []) for v in seg.get("voices", [])}
+    drop_index = None
+    for index, stream in enumerate(streams):
+        columns = st.columns([5, 2, 1])
+        columns[0].write(f"`{stream['voice_id']}` | {stream.get('track_id', '')} {stream.get('description') or ''}")
+        if stream["voice_id"] in used:
+            columns[1].caption(t("wizard.step.voices.in_use"))
+        elif columns[2].button(
+            t("wizard.step.voices.delete"), key=f"del_voice_{index}", disabled=read_only
+        ):
+            drop_index = index
+    if drop_index is not None:
+        streams.pop(drop_index)
+        st.rerun()
+
+
+def effective_techniques(selected: list[str]) -> list[str]:
+    """Apply the UNKNOWN ruling before the value ever reaches the segment.
+
+    UNKNOWN means "could not tell", so it cannot sit beside a technique that
+    was told; an empty selection means the same thing and becomes UNKNOWN.
+    """
+    named = [technique for technique in selected if technique != "UNKNOWN"]
+    return named or ["UNKNOWN"]
 
 
 def step_annotate(data: dict, ctx: dict) -> None:
     st.subheader(t("wizard.step.annotate.title"))
     st.markdown(t("wizard.step.annotate.body"))
     read_only = ctx["read_only"]
+    lang = ctx["lang"]
+    duration = float(data.get("duration") or 0.0)
 
     st.markdown(f"**{t('wizard.step.annotate.window')}**")
-    columns = st.columns(4)
+    if duration:
+        st.caption(t("wizard.step.annotate.duration_hint", duration=round(duration, 2)))
+
+    columns = st.columns([1, 1, 1, 1])
     start = columns[0].number_input(t("wizard.step.annotate.start"), min_value=0.0, value=0.0, step=0.5, key="win_start")
-    lang = ctx["lang"]
-    unit = columns[1].selectbox(
-        t("wizard.step.annotate.unit"), list(WINDOW_UNITS), key="win_unit",
-        format_func=lambda u, _lang=lang: t(f"unit.{u}", lang=_lang),
+    end = columns[1].number_input(
+        t("wizard.step.annotate.end"), min_value=start + 0.1, value=max(start + 5.0, start + 0.1), step=0.5, key="win_end"
     )
-    end = columns[2].number_input(
-        t("wizard.step.annotate.end"), min_value=start + 0.1, value=start + WINDOW_UNITS[unit], step=0.5, key="win_end"
+    section = columns[2].text_input(
+        t("wizard.step.annotate.section"), "unknown", key="win_section",
+        help=t("wizard.step.annotate.section_help"),
     )
-    section = columns[3].text_input(t("wizard.step.annotate.section"), "unknown", key="win_section")
-    no_unique = st.checkbox(t("wizard.step.annotate.no_unique"), key="win_no_unique")
+    # Bar-length presets were removed: they were fixed second counts that never
+    # consulted the tempo, so "one bar" was wrong for every clip whose tempo was
+    # not exactly 120 BPM -- including this project's, whose detected 220 BPM is
+    # itself suspect. Typing seconds is the honest interface.
+    if duration and columns[3].button(t("wizard.step.annotate.whole_clip"), disabled=read_only):
+        st.session_state["win_start"] = 0.0
+        st.session_state["win_end"] = round(duration, 2)
+        st.rerun()
+
+    if duration and end > duration + 0.05:
+        st.warning(t("wizard.step.annotate.end_beyond_audio", end=round(end, 2), duration=round(duration, 2)))
+
+    no_unique = st.checkbox(
+        t("wizard.step.annotate.no_unique"), key="win_no_unique",
+        help=t("wizard.step.annotate.no_unique_help"),
+    )
 
     note_data = ctx.get("note_data")
     track_ids = [track["track_id"] for track in note_data.get("tracks", [])] if note_data else []
     piano_roll(notes_in_range(note_data, start, end, track_ids))
 
-    st.markdown(f"**{t('wizard.step.annotate.add_voice')}**")
-    voice_ids = [voice["voice_id"] for voice in data.get("voice_streams", [])]
-    if not voice_ids:
+    st.markdown(f"**{t('wizard.step.annotate.rows_title')}**")
+    st.caption(t("wizard.step.annotate.rows_body"))
+    voice_streams = data.get("voice_streams", [])
+    if not voice_streams:
         st.info(t("wizard.step.annotate.no_voice_selected"))
         return
 
-    columns = st.columns(3)
-    chosen_voice = columns[0].selectbox(t("wizard.step.annotate.voice"), voice_ids)
-    role = columns[1].selectbox(
-        t("wizard.step.annotate.role"), ROLES,
-        format_func=lambda e, _lang=lang: option_label(e, _lang),
-        help=f"{t('wizard.step.annotate.role_help')}\n\n{help_text(ROLES, lang)}",
-    )
-    theme_id = columns[2].text_input(t("wizard.step.annotate.theme"), "", help=t("wizard.step.annotate.theme_help"))
-    techniques = st.multiselect(
-        t("wizard.step.annotate.techniques"), TECHNIQUES, default=["UNKNOWN"],
-        format_func=lambda e, _lang=lang: option_label(e, _lang),
-        help=f"{t('wizard.step.annotate.techniques_help')}\n\n{help_text(TECHNIQUES, lang)}",
-    )
-    columns = st.columns(4)
-    confidence = columns[0].slider(t("wizard.step.annotate.confidence"), 0.0, 1.0, 0.75, 0.01)
-    shared_primary = columns[1].checkbox(t("wizard.step.annotate.shared_primary"))
-    temp_crossing = columns[2].checkbox(t("wizard.step.annotate.temp_crossing"), help=t("wizard.step.annotate.temp_crossing_help"))
-    ambiguous = columns[3].checkbox(t("wizard.step.annotate.ambiguous"))
-    seg_notes = st.text_area(t("wizard.step.annotate.notes"), "")
+    rows: list[dict] = []
+    for stream in voice_streams:
+        vid = stream["voice_id"]
+        with st.container(border=True):
+            columns = st.columns([2, 3, 4, 2])
+            include = columns[0].checkbox(
+                t("wizard.step.annotate.include"), value=True, key=f"an_inc_{vid}",
+                help=t("wizard.step.annotate.include_help"),
+            )
+            columns[0].caption(f"`{vid}`")
+            role = columns[1].selectbox(
+                t("wizard.step.annotate.role"), ROLES, key=f"an_role_{vid}",
+                format_func=lambda e, _lang=lang: option_label(e, _lang),
+                help=f"{t('wizard.step.annotate.role_help')}\n\n{help_text(ROLES, lang)}",
+                disabled=not include,
+            )
+            chosen = columns[2].multiselect(
+                t("wizard.step.annotate.techniques"), TECHNIQUES, default=["UNKNOWN"], key=f"an_tech_{vid}",
+                format_func=lambda e, _lang=lang: option_label(e, _lang),
+                help=f"{t('wizard.step.annotate.techniques_help')}\n\n{help_text(TECHNIQUES, lang)}",
+                disabled=not include,
+            )
+            techniques = effective_techniques(chosen)
+            if techniques != chosen:
+                columns[2].caption(t("wizard.step.annotate.unknown_dropped"))
+            confidence = columns[3].slider(
+                t("wizard.step.annotate.confidence"), 0.0, 1.0, 0.75, 0.01, key=f"an_conf_{vid}",
+                disabled=not include,
+            )
 
-    if st.button(t("wizard.step.annotate.stage"), disabled=read_only):
-        track_id = next((v["track_id"] for v in data.get("voice_streams", []) if v["voice_id"] == chosen_voice), "")
-        st.session_state.setdefault("pending_voices", []).append({
-            "voice_id": chosen_voice,
-            "track_id": track_id,
+            with st.expander(t("wizard.step.annotate.advanced")):
+                theme_id = st.text_input(
+                    t("wizard.step.annotate.theme"), "", key=f"an_theme_{vid}",
+                    help=t("wizard.step.annotate.theme_help"),
+                )
+                flags = st.columns(3)
+                shared_primary = flags[0].checkbox(t("wizard.step.annotate.shared_primary"), key=f"an_shared_{vid}")
+                temp_crossing = flags[1].checkbox(
+                    t("wizard.step.annotate.temp_crossing"), key=f"an_cross_{vid}",
+                    help=t("wizard.step.annotate.temp_crossing_help"),
+                )
+                ambiguous = flags[2].checkbox(t("wizard.step.annotate.ambiguous"), key=f"an_amb_{vid}")
+                voice_notes = st.text_area(t("wizard.step.annotate.notes"), "", key=f"an_notes_{vid}")
+
+        if not include:
+            continue
+        rows.append({
+            "voice_id": vid,
+            "track_id": stream.get("track_id", ""),
             "role": role,
             "role_confidence": confidence,
             "candidate_roles": [],
@@ -385,28 +491,16 @@ def step_annotate(data: dict, ctx: dict) -> None:
             "shared_primary": shared_primary,
             "temporary_register_crossing": temp_crossing,
             "ambiguous": ambiguous,
-            "notes": seg_notes or None,
+            "notes": voice_notes or None,
         })
-        st.rerun()
 
-    pending = st.session_state.setdefault("pending_voices", [])
-    st.caption(t("wizard.step.annotate.staged_count", count=len(pending)))
-    if pending:
-        st.dataframe(
-            [
-                {
-                    "voice": p["voice_id"],
-                    "role": p["role"],
-                    "techniques": ", ".join(p["techniques"]),
-                    "theme": p["theme_id"],
-                    "confidence": p["role_confidence"],
-                }
-                for p in pending
-            ],
-            use_container_width=True,
-        )
-    columns = st.columns(2)
-    if columns[0].button(t("wizard.step.annotate.commit"), disabled=read_only or not pending):
+    st.caption(t("wizard.step.annotate.rows_selected", count=len(rows)))
+    # One button, one segment. The previous stage-then-commit pair let an
+    # annotator commit after each voice, producing several single-voice
+    # segments over one time window instead of one segment holding them all.
+    if st.button(
+        t("wizard.step.annotate.save_window"), disabled=read_only or not rows, type="primary",
+    ):
         seg_id = f"seg_{len(data.setdefault('segments', [])) + 1:04d}"
         data["segments"].append({
             "segment_id": seg_id,
@@ -414,12 +508,8 @@ def step_annotate(data: dict, ctx: dict) -> None:
             "end": end,
             "section": section,
             "no_unique_primary": no_unique,
-            "voices": list(pending),
+            "voices": rows,
         })
-        st.session_state["pending_voices"] = []
-        st.rerun()
-    if columns[1].button(t("wizard.step.annotate.clear"), disabled=read_only or not pending):
-        st.session_state["pending_voices"] = []
         st.rerun()
 
     st.markdown(f"**{t('wizard.step.annotate.committed')}**")

@@ -26,6 +26,13 @@ pass. See `GLOSSARY_REVIEW.md` § 已裁决的条目. Still open:
 
 ## Annotation app
 
+**Fixed 2026-08-12** after a first-run walkthrough with the annotator: the
+stage/commit split, the read-only example as default selection, unbounded
+window ends, the fixed-second bar presets, undeletable voice streams, and the
+absence of per-track audio. See `CHANGES.md` §八.
+
+Still open:
+
 - **Theme objects are never written.** The wizard collects `theme_id` on each
   voice, but `data["themes"]` stays empty; the schema has a `theme` object with
   `variant` and `similarity_to_previous`. Deciding whether the UI should
@@ -35,8 +42,12 @@ pass. See `GLOSSARY_REVIEW.md` § 已裁决的条目. Still open:
   autosaves under the new name without removing the previous one.
 - **`voice_streams` carry no time bounds.** The UI always writes
   `start: null, end: null`. The schema allows real bounds.
-- **Segment editing is add/delete only.** There is no "edit committed
-  segment"; the annotator deletes and re-adds.
+- **Segment editing is add/delete only.** There is no "edit a saved window";
+  the annotator deletes and redoes it. This was the costliest gap in the
+  walkthrough — fixing a single wrong end time meant re-entering every voice.
+- **The tempo is not trustworthy.** `hard_002` is detected at 220 BPM, almost
+  certainly double the real value. Bar-based window presets were removed
+  because of it; they can return once tempo detection is verified.
 - **`use_container_width` is deprecated** in Streamlit and warns on every
   dataframe render. Swapping to `width=` is a mechanical cleanup, unrelated to
   this task.
