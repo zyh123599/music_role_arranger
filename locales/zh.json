@@ -203,5 +203,11 @@
   "wizard.step.annotate.rows_selected": "将写入本 segment 的声部：{count} 条",
   "wizard.step.annotate.save_window": "✅ 保存这个时间窗（一次写入全部声部）",
   "consistency.SEGMENT_BEYOND_DURATION.msg": "时间窗的终点超过了音频长度。",
-  "consistency.SEGMENT_BEYOND_DURATION.fix": "把终点改回音频长度以内；超出的部分没有声音，标注它没有意义。"
+  "consistency.SEGMENT_BEYOND_DURATION.fix": "把终点改回音频长度以内；超出的部分没有声音，标注它没有意义。",
+  "sidebar.import": "从文件导入为草稿",
+  "sidebar.import_help": "导入外部 JSON（例如 data/annotations_silver/ 下的基线预测）。会复制一份进标注目录、状态强制为草稿，原文件不动。",
+  "sidebar.import_path": "JSON 路径（相对仓库根目录亦可）",
+  "sidebar.import_button": "导入",
+  "sidebar.import_done": "已导入：{path}",
+  "sidebar.import_failed": "导入失败：{reason}"
 }

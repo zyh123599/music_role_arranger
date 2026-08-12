@@ -49,6 +49,27 @@ Launch the annotation MVP after installing Streamlit in an isolated environment:
 streamlit run apps/annotation_app.py
 ```
 
+Predict note-level roles with a rule baseline (writes to the Silver layer):
+
+```bash
+PYTHONPATH=src python -m role_model.predict --baseline b0 --segment hard_002_arpeggio_or_scale_run
+PYTHONPATH=src python -m role_model.predict --baseline b1 --segment hard_002_arpeggio_or_scale_run
+```
+
+Compare a Gold annotation against a prediction, note by note:
+
+```bash
+PYTHONPATH=src python -m role_model.compare \
+  --gold data/hard_set/annotations/<id>.role_annotation.json \
+  --pred data/annotations_silver/<id>.b1.role_annotation.json
+```
+
+List easy candidate windows to warm up on, excluding the Hard Set:
+
+```bash
+python scripts/select_warmup_segments.py --top 5
+```
+
 Extract rule features from music-analysis JSON:
 
 ```bash

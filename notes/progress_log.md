@@ -879,3 +879,74 @@ only deleted and redone. Correcting one wrong end time costs re-entering every
 voice. Recorded in `TODO.md`.
 
 Next: redo the `hard_001` annotation on the rebuilt step 4.
+
+## 2026-08-12 Rule Baselines and the Note-Level Comparator
+
+Annotation was paused after the walkthrough raised a fair objection: the Hard
+Set is an evaluation set selected for ambiguity, and there was nothing to
+evaluate. `src/role_model/`, `src/voice_streaming/`, `src/temporal_decode/`,
+`src/theme_tracking/`, `src/arranger/` and `src/technique/` were all empty
+directories. So the baselines came first.
+
+Added under `src/role_model/`:
+
+- `notes.py` derives note identity as `track_id:onset:pitch` (verified
+  collision-free over all 621 notes of the three ingested segments) and
+  computes the note-relative quantities `role_features.py` does not provide:
+  `top_voice_fraction`, `bottom_voice_fraction`, `pitch_percentile`,
+  `concurrency`. Without them every note in one context window would score
+  identically and B1 would collapse to a per-voice labeller.
+- `b0_highest.py` is the naive baseline the Hard Set exists to break. A note is
+  the melody when it holds the top pitch for at least half of its own
+  duration, not merely at its onset -- pitches cross mid-note, which is the
+  failure `hard_001` was selected for. Everything else is ACCOMPANIMENT;
+  `--b0-split-bass` adds a bottom-voice rule but is off by default so B0
+  measures one heuristic, not two.
+- `b1_rules.py` scores the existing rule features with hand-tuned weights.
+  The weights are unvalidated priors and the module says so. Two project
+  decisions are enforced in code rather than left to the numbers: being the
+  top voice is deliberately weak evidence for PRIMARY_MELODY (else B1 is just
+  B0), and INNER_VOICE is capped below COUNTER_MELODY and ACCOMPANIMENT per
+  the 2026-08-12 ruling that made it a residual class.
+- `emit.py` renders predictions into the *unchanged* v1 schema. Each note
+  becomes one `segment.voices[]` entry whose `voice_id` is its note id, with
+  the 8 role scores in `candidate_roles` (`source: "rule"`) and the real handle
+  in `note_ids`. `voice_streams` is emitted empty, which is both honest and
+  load-bearing: the validator only checks `voice_id` against declared streams
+  when the list is non-empty. Nothing is written without passing validation.
+- `compare.py` resolves both sides to `note_id -> role`. A prediction resolves
+  through `note_ids`; a human annotation carrying only `voice_id` is expanded
+  to that voice's notes inside the segment window. Entries resolving to no note
+  are counted and printed rather than dropped -- dropping them would inflate
+  agreement on precisely the contested notes.
+
+`scripts/select_warmup_segments.py` lists easy non-Hard-Set windows. Two bugs
+found by running it: the Hard Set manifest keys its entries under `samples`,
+so the first version excluded nothing while printing a reassuring zero; and
+sorting by difficulty score alone surfaces near-empty windows (8 notes in 20
+seconds, polyphony 0.02), which are blank rather than easy. It now filters to
+40-120 notes and excludes whole arrangements, not just the exact excerpts.
+Both are pinned by tests.
+
+The annotation app gained one thing only: sidebar import of an external JSON
+as a draft, with status forced back to `draft` and `imported_from` recorded so
+a Silver prediction can never pass as human work.
+
+Baselines run on real data and validate:
+
+- `hard_001` (324 notes): B0 gives PRIMARY_MELODY=129 / ACCOMPANIMENT=195;
+  B1 gives ACCOMPANIMENT=142, AMBIGUOUS_NONE=100, PRIMARY_MELODY=64, BASS=10,
+  COUNTER_MELODY=4, ORNAMENT=4.
+- `hard_002` (56 notes): B0 gives 24/32; B1 gives BASS=17, COUNTER_MELODY=16,
+  AMBIGUOUS_NONE=18, ACCOMPANIMENT=3, PRIMARY_MELODY=2.
+
+B0 against B1 on `hard_002` agree on 3.6% of notes. That number measures
+nothing about correctness -- neither side is ground truth -- it only shows the
+comparator works and that the two baselines disagree almost everywhere.
+
+Tests: 56 -> 74. Untouched as required: the five schemas,
+`export_annotation_dataset.py`, `consistency.py`, `wizard.py`,
+`role_features.py`, `terms.json`, and every wizard step.
+
+Next: annotate one warm-up segment to Gold, then run compare for real. Until
+then B1's weights are guesses with no evidence either way.

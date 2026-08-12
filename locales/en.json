@@ -203,5 +203,11 @@
   "wizard.step.annotate.rows_selected": "Voices this segment will hold: {count}",
   "wizard.step.annotate.save_window": "Save this window (writes every voice at once)",
   "consistency.SEGMENT_BEYOND_DURATION.msg": "The window ends after the audio does.",
-  "consistency.SEGMENT_BEYOND_DURATION.fix": "Bring the end back inside the audio length; there is no sound past it to annotate."
+  "consistency.SEGMENT_BEYOND_DURATION.fix": "Bring the end back inside the audio length; there is no sound past it to annotate.",
+  "sidebar.import": "Import a file as a draft",
+  "sidebar.import_help": "Import external JSON, such as a baseline prediction from data/annotations_silver/. A copy is placed in the annotations directory with its status forced to draft; the source file is left untouched.",
+  "sidebar.import_path": "Path to JSON (relative to the repo root is fine)",
+  "sidebar.import_button": "Import",
+  "sidebar.import_done": "Imported: {path}",
+  "sidebar.import_failed": "Import failed: {reason}"
 }

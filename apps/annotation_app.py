@@ -11,6 +11,7 @@ from src.annotation.consistency import check_annotation_consistency
 from src.annotation.storage import empty_annotation, load_annotation, save_annotation_versioned
 from src.media.midi_parser import parse_midi
 from src.schemas.constants import HANDOFF_TYPES, ROLES, TECHNIQUES
+from src.schemas.validation import ValidationError, validate_role_annotation
 from src.ui import wizard
 from src.ui.audio_preview import preview_wav, track_preview_wav
 from src.ui.autosave import AutosaveSkipped, autosave_draft
@@ -47,6 +48,31 @@ def annotation_files() -> list[Path]:
     if EXAMPLE.exists():
         files.append(EXAMPLE)
     return files
+
+
+def import_as_draft(source: Path) -> Path:
+    """Copy an external annotation into the annotations directory as a draft.
+
+    Machine predictions live in the Silver layer and must stay there, so the
+    file is copied rather than listed in place, and its status is forced back
+    to ``draft``: an imported prediction is a starting point for a human, never
+    a finished label. ``imported_from`` records where it came from so a Silver
+    prediction can never be mistaken for human work.
+    """
+    source = source.expanduser()
+    if not source.is_absolute():
+        source = ROOT / source
+    data = json.loads(source.read_text(encoding="utf-8"))
+    validate_role_annotation(data)
+
+    data.setdefault("annotation", {})["status"] = "draft"
+    data["imported_from"] = str(source)
+    ANNOTATIONS_DIR.mkdir(parents=True, exist_ok=True)
+    target = ANNOTATIONS_DIR / f"{data['song_id']}.imported.role_annotation.json"
+    with target.open("w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return target
 
 
 def has_real_annotations() -> bool:
@@ -691,6 +717,18 @@ def render_sidebar(data: dict, lang: str) -> None:
                 if choice:
                     manifest = json.loads((ROOT / choice).read_text(encoding="utf-8"))
                     st.json({key: manifest.get(key) for key in ("song_id", "media_type", "duration", "preview_audio")})
+
+        with st.expander(t("sidebar.import")):
+            st.caption(t("sidebar.import_help"))
+            source = st.text_input(t("sidebar.import_path"), "", key="import_path")
+            if st.button(t("sidebar.import_button"), disabled=not source):
+                try:
+                    imported = import_as_draft(Path(source))
+                except (OSError, json.JSONDecodeError, ValidationError) as exc:
+                    st.error(t("sidebar.import_failed", reason=exc))
+                else:
+                    st.success(t("sidebar.import_done", path=imported.relative_to(ROOT)))
+                    st.rerun()
 
         if st.button(t("quickstart.reopen")):
             st.session_state["quickstart_dismissed"] = False
