@@ -950,3 +950,43 @@ Tests: 56 -> 74. Untouched as required: the five schemas,
 
 Next: annotate one warm-up segment to Gold, then run compare for real. Until
 then B1's weights are guesses with no evidence either way.
+
+## 2026-08-12 First Warm-Up Segment Ingested
+
+`warmup_001_pokemon_medley` -- Animenz "Gotta catch 'em all! + Pokemon OST
+medley", 330.0-350.0s, melody+accomp merged into one two-track MIDI.
+
+- 165 notes (melody 89 + accomp 76), 20.0s, detected tempo 200 BPM, 4/4.
+- track_1 "melody" E4-B6, track_2 "accomp" C4-B5. The two ranges overlap
+  heavily and the accompaniment's top sits above the melody's bottom, so the
+  filename split is again no guide to what is audible.
+- Preview WAV rendered. Draft created and schema-valid, with **empty
+  `voice_streams`**: the piano_upper/inner/lower trio seeded into the earlier
+  drafts came from the filenames, matched no audible line, and could not be
+  deleted. Streams get defined by ear in step 3 instead.
+
+Two further bugs in `select_warmup_segments.py`, both found by using it:
+
+- An ingested segment is renamed on the way in, so the annotations directory
+  cannot identify what was already taken -- the selector would have kept
+  recommending this exact window. It now reads the structured provenance in
+  `data/hard_set/raw/inbox/*.merge_report.json` (source paths plus the time
+  window) and excludes by that.
+- Each candidate row counts the notes of *one* file, but a segment is
+  annotated as the merged pair, so the note filter was measuring half the real
+  workload. Rows are now summed with their sibling window (94.7% of rows have
+  one) and both the filter and the display use the merged count. The Pokemon
+  window reads 165, matching what the merge actually produced, not 89.
+
+Baselines on it: B0 gives PRIMARY_MELODY=62 / ACCOMPANIMENT=103. B1 gives
+AMBIGUOUS_NONE=68, COUNTER_MELODY=64, BASS=11, PRIMARY_MELODY=9,
+ACCOMPANIMENT=8, ORNAMENT=5 -- 9 primary melody notes out of 165 looks wrong
+on its face, but there is no Gold yet to say so.
+
+Tests: 74 -> 76.
+
+Observation for the next pick: the top-ranked remaining candidates now have
+polyphony around 0.03-0.42, meaning near-monophonic writing. A monophonic
+passage makes a poor role-annotation exercise for the opposite reason to a
+blank one -- everything is trivially the melody. A polyphony floor may be the
+next filter this script needs.

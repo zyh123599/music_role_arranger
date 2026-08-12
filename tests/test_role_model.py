@@ -288,6 +288,29 @@ def test_hard_set_exclusion_reads_the_manifest_shape_that_exists():
     assert "Animenz_Melissa_钢之炼金术师_OP1_钢琴版_accomp_270.0_290.0" in excluded
 
 
+def test_ingested_windows_are_excluded_via_their_merge_reports():
+    """An ingested segment is renamed, so only its merge report identifies it.
+
+    `warmup_001_pokemon_medley` bears no resemblance to the source segment_id,
+    and without this the selector would keep recommending the window that was
+    already ingested from it.
+    """
+    module = _warmup_module()
+    taken = module.claimed_windows()
+    assert taken, "no ingested window found; merge reports moved or changed shape"
+    pokemon = [entry for entry in taken if "Gotta catch" in entry[0]]
+    assert pokemon, "the ingested Pokemon window is not being excluded"
+    assert all(entry[1] == 330.0 and entry[2] == 350.0 for entry in pokemon)
+
+
+def test_paired_note_count_reports_both_hands():
+    """A row counts one file; the segment is annotated as the merged pair."""
+    module = _warmup_module()
+    assert module.sibling_stem("piece_melody") == "piece_accomp"
+    assert module.sibling_stem("piece_accomp") == "piece_melody"
+    assert module.sibling_stem("piece_solo") is None
+
+
 def test_warmup_rejects_near_empty_windows(capsys):
     """Lowest score alone surfaces 8-note windows, which teach nothing."""
     module = _warmup_module()

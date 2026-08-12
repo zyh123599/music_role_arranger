@@ -22,6 +22,38 @@ ROOT = Path(__file__).resolve().parents[1]
 CANDIDATES = ROOT / "outputs/phase1_annotation/animenz_hard_segment_candidates.json"
 HARD_SET_MANIFEST = ROOT / "data/hard_set/manifests/animenz_first_batch_candidates.json"
 ANNOTATIONS_DIR = ROOT / "data/hard_set/annotations"
+MERGE_REPORTS = ROOT / "data/hard_set/raw/inbox"
+
+
+def claimed_windows() -> set[tuple[str, float, float]]:
+    """Windows already merged and ingested, read from their merge reports.
+
+    An ingested segment is renamed on the way in (``warmup_001_pokemon_medley``
+    bears no resemblance to its source segment_id), so the annotations
+    directory cannot identify what was already taken. The merge report records
+    the source paths and the time window, which can.
+    """
+    claimed: set[tuple[str, float, float]] = set()
+    if not MERGE_REPORTS.is_dir():
+        return claimed
+    for path in MERGE_REPORTS.glob("*.merge_report.json"):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        window = report.get("window") or {}
+        start, end = window.get("start"), window.get("end")
+        if start is None or end is None:
+            continue
+        for key in ("melody_source", "accomp_source"):
+            if report.get(key):
+                claimed.add((report[key], float(start), float(end)))
+    return claimed
+
+
+def sibling_stem(stem: str) -> str | None:
+    """The other half of an Animenz melody/accomp pair."""
+    for suffix, other in (("_melody", "_accomp"), ("_accomp", "_melody")):
+        if stem.endswith(suffix):
+            return stem[: -len(suffix)] + other
+    return None
 
 
 def hard_set_segment_ids() -> set[str]:
@@ -61,31 +93,57 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = json.loads(CANDIDATES.read_text(encoding="utf-8"))
     rows = payload["rows"]
+
+    # Each row counts the notes of one file, but a segment is annotated as the
+    # merged melody+accomp pair, so the row alone understates the real workload
+    # by roughly half. Sum with the sibling window where one exists.
+    by_window = {(row["stem"], row["start"], row["end"]): row for row in rows}
+    for row in rows:
+        sibling = sibling_stem(row["stem"])
+        partner = by_window.get((sibling, row["start"], row["end"])) if sibling else None
+        row["paired_note_count"] = row["note_count"] + (partner["note_count"] if partner else 0)
+        row["paired"] = partner is not None
+
     excluded = hard_set_segment_ids()
     # A whole arrangement is set aside once any of its windows is in the Hard
     # Set: different excerpts of the same transcription share its texture.
     excluded_pieces = {piece_of(segment_id) for segment_id in excluded}
+    taken = claimed_windows()
 
     after_exclusion = [
         row for row in rows
-        if row["segment_id"] not in excluded and piece_of(row["segment_id"]) not in excluded_pieces
+        if row["segment_id"] not in excluded
+        and piece_of(row["segment_id"]) not in excluded_pieces
+        and (row["midi_path"], row["start"], row["end"]) not in taken
     ]
-    kept = [row for row in after_exclusion if args.min_notes <= row["note_count"] <= args.max_notes]
+    kept = [row for row in after_exclusion if args.min_notes <= row["paired_note_count"] <= args.max_notes]
 
-    kept.sort(key=lambda row: (row["score"], row["note_count"]))
-    chosen = kept[: args.top]
+    kept.sort(key=lambda row: (row["score"], row["paired_note_count"]))
+    # Both halves of a pair describe the same excerpt; keep one of them.
+    seen_windows: set[tuple[str, float, float]] = set()
+    chosen = []
+    for row in kept:
+        key = (min(row["stem"], sibling_stem(row["stem"]) or row["stem"]), row["start"], row["end"])
+        if key in seen_windows:
+            continue
+        seen_windows.add(key)
+        chosen.append(row)
+        if len(chosen) >= args.top:
+            break
 
     print(f"candidates {len(rows)}")
     print(f"  excluded as Hard Set / already ingested  {len(rows) - len(after_exclusion)}"
-          f"  ({len(excluded_pieces)} arrangements)")
-    print(f"  outside {args.min_notes}-{args.max_notes} notes                {len(after_exclusion) - len(kept)}")
+          f"  ({len(excluded_pieces)} arrangements, {len(taken) // 2} ingested windows)")
+    print(f"  outside {args.min_notes}-{args.max_notes} merged notes         {len(after_exclusion) - len(kept)}")
     print(f"  remaining                               {len(kept)}")
     print(f"\nshowing the {len(chosen)} lowest-difficulty of those\n")
     for index, row in enumerate(chosen, 1):
+        paired_note = "" if row["paired"] else "   (no sibling file found; count is one hand only)"
         print(f"{index}. {row['segment_id']}")
         print(f"   曲目     {row['stem']}")
         print(f"   时间     {row['start']:.1f} - {row['end']:.1f} s  ({row['duration']:.1f} s)")
-        print(f"   音符     {row['note_count']}   复音度 {row['polyphony']:.2f} (峰值 {row['polyphony_max']:.0f})")
+        print(f"   音符     {row['paired_note_count']} (melody+accomp 合并后){paired_note}")
+        print(f"   复音度   {row['polyphony']:.2f} (峰值 {row['polyphony_max']:.0f})")
         print(f"   难度分   {row['score']:.3f}   歧义度 {row['ambiguity_likelihood']:.3f}")
         print(f"   理由     {', '.join(row['reasons']) or '(none)'}")
         print()
