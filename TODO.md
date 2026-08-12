@@ -3,26 +3,26 @@
 Recorded, deliberately not implemented. Each item was found while doing the
 UI/UX wrapper work and falls under the task's "范围外" list or its redlines.
 
-## Terminology (blocks Gold quality, not this task)
+## Terminology
 
-- **8 of 31 enums need a project ruling, not a dictionary.** All 31 now carry a
-  description, but `locales/terms.json` records where each one came from:
-  12 extracted from project docs, 11 drafted from standard theory, and 8
-  (`BROKEN_CHORD`, `BASS_LINE`, `COUNTERPOINT`, `ORNAMENT_FIGURE`, `FILL`,
-  `INNER_VOICE`, `OTHER`, `UNKNOWN`) whose boundaries depend on this project's
-  own taxonomy choices. Four of them are the same design question seen four
-  times: **technique describes the writing, role describes the function**
-  (`BASS_LINE`/`BASS`, `COUNTERPOINT`/`COUNTER_MELODY`,
-  `ORNAMENT_FIGURE`/`ORNAMENT`, `FILL`/`FILL_TRANSITION`). The drafts assume
-  that principle; confirming it is a domain decision. See `GLOSSARY_REVIEW.md`.
-- **`notes/annotation_guideline.md` is stale.** It is the only document that
-  defines roles, yet it calls itself a Phase-0 draft and its technique list
-  uses enum names that no longer exist (`REPEATED_PATTERN`,
-  `ORNAMENTAL_FIGURE`, `FILL_OR_TRANSITION`, `IMITATION_OR_COUNTERPOINT`).
-  Reconciling it with `src/schemas/constants.py` is a data-layer decision.
+**Resolved 2026-08-12** — the 8 open boundaries were ruled on by the project;
+`notes/annotation_guideline.md` was reconciled with `constants.py` in the same
+pass. See `GLOSSARY_REVIEW.md` § 已裁决的条目. Still open:
+
+- **14 enums have no definition at all.** The glossary's "31 terms" covers only
+  `ROLES` (8) + `TECHNIQUES` (18) + `HANDOFF_TYPES` (5). `THEME_VARIANTS` is
+  missing 4 (`ORIGINAL`, `TRANSPOSED`, `RHYTHMIC_VARIATION`,
+  `ORNAMENTED_VARIATION`) and all 10 `REASON_CODES` are undefined.
+  `REASON_CODES` is what the GPT teacher emits as its justification and what a
+  human reads when arbitrating, so leaving it undefined costs annotator
+  agreement directly. The generator now lists the gap at the end of
+  `GLOSSARY_REVIEW.md`.
+- **11 standard-theory definitions and all 31 bilingual labels are still
+  tool-drafted** and marked as awaiting review. The rulings did not touch them.
 - **`UNKNOWN` is shared** between `TECHNIQUES` and `THEME_VARIANTS`, and
   `AMBIGUOUS` (handoff) reads confusingly next to `AMBIGUOUS_NONE` (role).
-  Renaming would change enum values — a redline.
+  Renaming would change enum values — a redline. Note the ruling that `UNKNOWN`
+  must stand alone applies to the technique list only.
 
 ## Annotation app
 

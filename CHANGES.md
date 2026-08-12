@@ -3,6 +3,9 @@
 分支：`feat/i18n-guided-ux`（10 个 commit，基线 commit `6048773`）
 测试：**39 通过**（原有 14 全部保留通过 + 新增 25）
 
+> 后续（2026-08-12，已合并进 `main`）：本文件 §六 列出的 8 条术语已由项目裁决，
+> `notes/annotation_guideline.md` 同步对齐，测试增至 **50 通过**。详见 §七。
+
 ---
 
 ## 一、改了什么，为什么
@@ -184,3 +187,55 @@ query param 与仓库外的偏好文件恢复。
 `GLOSSARY_REVIEW.md` 中 **8 条术语的边界需要你裁决**（见该文件「需要你裁决的条目」
 一节），另有 11 条通用乐理定义与全部 31 条中英译名为工具起草、待你审定。
 这些是标注质量的前置条件。其余范围外发现见 `TODO.md`。
+
+**§六已于 2026-08-12 落地，见下节。** 11 条通用乐理定义与 31 条译名仍待审定。
+
+---
+
+## 七、术语裁决（2026-08-12）
+
+§六 的 8 条全部由项目裁决，`desc_source` 从 `drafted:needs-project-decision`
+改为 `ruled:project-decision-2026-08-12`。
+
+| enum | 裁决 |
+|---|---|
+| `BASS_LINE` / `COUNTERPOINT` / `ORNAMENT_FIGURE` / `FILL` | 技法只描述写法，功能判断归同名角色；**同名技法与角色不联动**，标一个不必标另一个 |
+| `INNER_VOICE` | 定为**剩余类**：`COUNTER_MELODY` → `ACCOMPANIMENT` → 都不成立才用它 |
+| `BROKEN_CHORD` | 与 `ARPEGGIO` 的主判据＝音型是否随每次和声原样反复；跨度 ≤ 八度为辅助判据；`ALBERTI_BASS` 优先 |
+| `OTHER` | 「认得出但无对应标签」，**必须填备注** |
+| `UNKNOWN` | 「看不出来」，在 techniques 数组中**必须独占** |
+
+**为什么四组同名不必再争**：`segment_voice` 的 `role` 是单值必填、`techniques`
+是数组，1 对 N 的不对称已由 schema 写死。裁决补的是判定顺序与「不联动」，不是
+原则本身。
+
+### 落地方式
+
+- `locales/terms.json`：8 条描述改写为裁决后的表述，中英同步。
+- `src/annotation/consistency.py`：新增两条**警告**（非 error，不阻断存草稿）
+  `TECHNIQUE_OTHER_WITHOUT_NOTES`、`TECHNIQUE_UNKNOWN_NOT_EXCLUSIVE`；
+  zh/en 文案齐备。**未改动任何 schema**。
+- `notes/annotation_guideline.md`：补 `INNER_VOICE`（原缺）、换掉 4 个已废弃的
+  技法枚举名（`REPEATED_PATTERN`、`ORNAMENTAL_FIGURE`、`FILL_OR_TRANSITION`、
+  `IMITATION_OR_COUNTERPOINT`）、删掉不存在的 `LEAD`、写入判定顺序。
+- `scripts/build_glossary_review.py`：新增 `ruled:` 来源与「已裁决的条目」段；
+  `RULINGS` 未记录某条已裁决术语时会在表里显式报缺，不静默略过。
+
+### 新增 11 个测试（39 → 50）
+
+锁住裁决不被悄悄回退，并已逐条做变异验证：
+
+- `test_the_eight_ruled_terms_stay_ruled` — 把 `UNKNOWN` 改回
+  `needs-project-decision`，测试立即失败。
+- `test_guideline_technique_list_matches_the_enum` — 把 `ORNAMENT_FIGURE` 写回
+  `ORNAMENTAL_FIGURE`，测试立即失败（这正是文档上次过期的方式）。
+- 其余覆盖：措辞不得留「需项目裁定」残句、四组同名必须写明不联动、
+  `RULINGS` 必须覆盖全部已裁决条目、两条一致性规则的正反例
+  （含纯空白备注不算数）、两条规则必须是 warning 而非 error。
+
+### 顺带查出的覆盖缺口
+
+词表的「31 条」只覆盖 `ROLES` + `TECHNIQUES` + `HANDOFF_TYPES`。
+`THEME_VARIANTS` 缺 4 条、`REASON_CODES` 全部 10 条无定义，共 14 个枚举值没有
+任何解释。生成器现在会在 `GLOSSARY_REVIEW.md` 末尾列出该缺口。不在本次范围，
+已记入 `TODO.md`。

@@ -802,3 +802,46 @@ Important:
 Tests: `conda run -n lead_inst python -m pytest -q` -> `14 passed`.
 
 Next: annotate `hard_002` first as a schema/UX stress test.
+
+## 2026-08-12 Repository Published and Terminology Ruled
+
+Version control:
+
+- Merged `feat/i18n-guided-ux` into `master` with `--no-ff`, then renamed the
+  branch to `main` to match the remote default.
+- Published to `git@github.com:zyh123599/music_role_arranger.git` (private).
+  The repository had been created with an auto-generated README; that stub
+  commit was overwritten by the local history. 92 files / 936K tracked; the
+  1.1GB R1 checkpoints, `external/`, `outputs/` and the Animenz-derived
+  `data/` stay excluded.
+
+Terminology rulings (the 8 items `GLOSSARY_REVIEW.md` had flagged):
+
+- Technique describes the writing, role describes the function, and the four
+  same-named pairs are **not** linked. This was already implied by the schema:
+  `segment_voice.role` is a single required value while `techniques` is an
+  array.
+- `INNER_VOICE` is a residual role: try `COUNTER_MELODY`, then
+  `ACCOMPANIMENT`, and only then `INNER_VOICE`.
+- `BROKEN_CHORD` vs `ARPEGGIO` is decided by whether the figure repeats
+  unchanged under each harmony, with register span as a secondary cue. The
+  criterion was chosen because a feature extractor can recompute it, so Silver
+  weak labels and human Gold labels answer the same question.
+- `OTHER` requires notes; `UNKNOWN` must stand alone in the technique list.
+  Both are enforced as warnings in `src/annotation/consistency.py`, not in the
+  schemas, which stay frozen.
+
+Also in this pass:
+
+- `notes/annotation_guideline.md` reconciled with `constants.py`: added the
+  missing `INNER_VOICE`, replaced the four dead technique names, dropped the
+  non-existent `LEAD`, and wrote down the decision orders. Two new tests pin
+  both label lists to the enums so it cannot go stale again.
+- Found that the glossary's 31 terms cover only ROLES + TECHNIQUES +
+  HANDOFF_TYPES; `THEME_VARIANTS` (4) and `REASON_CODES` (10) have no
+  definitions at all. Recorded in `TODO.md`; the generator now prints the gap.
+
+Tests: `conda run -n lead_inst python -m pytest -q` -> `50 passed` (was 39).
+
+Next: annotate `hard_002` in the wizard as the schema/UX stress test. The
+terminology blocker is cleared.

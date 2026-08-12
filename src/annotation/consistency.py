@@ -45,6 +45,17 @@ def check_annotation_consistency(data: dict[str, Any], features: dict[str, Any] 
             if voice.get("human_final") and voice.get("gpt_suggestion"):
                 if voice["human_final"].get("role") != voice["role"] and voice["gpt_suggestion"].get("role") == voice["role"]:
                     warnings.append({"code": "GPT_MAY_HAVE_OVERWRITTEN_HUMAN", "message": f"{seg['segment_id']}:{vid} final role equals GPT suggestion but not human_final"})
+            techniques = voice.get("techniques") or []
+            # Ruled 2026-08-12: OTHER means "recognised but unlisted", so it is
+            # only distinguishable from UNKNOWN when the annotator says what it
+            # was. Enforced here rather than in the schema, which is frozen.
+            if "OTHER" in techniques and not (voice.get("notes") or "").strip():
+                warnings.append({"code": "TECHNIQUE_OTHER_WITHOUT_NOTES", "message": f"{seg['segment_id']}:{vid} uses OTHER with no notes"})
+            # Ruled 2026-08-12: UNKNOWN means "could not tell", which cannot
+            # coexist with a technique that was told.
+            if "UNKNOWN" in techniques and len(set(techniques)) > 1:
+                others = sorted(set(techniques) - {"UNKNOWN"})
+                warnings.append({"code": "TECHNIQUE_UNKNOWN_NOT_EXCLUSIVE", "message": f"{seg['segment_id']}:{vid} pairs UNKNOWN with {others}"})
             if voice.get("temporary_register_crossing") and feature_by_voice.get(vid):
                 feat = feature_by_voice[vid]
                 if not feat.get("temporary_register_crossing") and (feat.get("pitch_range") or 0) < 12:

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from src.annotation.consistency import check_annotation_consistency
 from src.annotation.storage import load_annotation, save_annotation_versioned
 from src.schemas.constants import HANDOFF_TYPES, ROLES, TECHNIQUES
 from src.ui.autosave import AutosaveSkipped, autosave_draft
@@ -80,11 +81,20 @@ def test_terms_have_labels_in_both_languages():
             assert entry.get(field), f"{enum_id} missing {field}"
 
 
+RULED_SOURCE = "ruled:project-decision-2026-08-12"
+
 ALLOWED_DESC_SOURCES = {
     "extracted:notes/annotation_guideline.md",
     "extracted:notes/first_annotation_protocol.md",
     "drafted:standard-theory",
     "drafted:needs-project-decision",
+    RULED_SOURCE,
+}
+
+# Settled on 2026-08-12. Kept as a literal so a silent revert shows up here.
+RULED_TERMS = {
+    "BROKEN_CHORD", "BASS_LINE", "COUNTERPOINT", "ORNAMENT_FIGURE",
+    "FILL", "INNER_VOICE", "OTHER", "UNKNOWN",
 }
 
 
@@ -122,17 +132,47 @@ def test_extracted_definitions_really_appear_in_the_cited_document():
             raise AssertionError(f"{enum_id}: neither description found in {source}")
 
 
-def test_terms_needing_a_project_decision_say_so_in_both_languages():
+def test_the_eight_ruled_terms_stay_ruled():
+    """A ruling must not silently decay back into an open question."""
     terms = load_terms()
-    needing = {e for e, v in terms.items() if v["desc_source"] == "drafted:needs-project-decision"}
-    assert needing == {
-        "BROKEN_CHORD", "BASS_LINE", "COUNTERPOINT", "ORNAMENT_FIGURE",
-        "FILL", "INNER_VOICE", "OTHER", "UNKNOWN",
-    }
-    # OTHER/UNKNOWN are policy questions phrased as a contrast, not a boundary.
-    for enum_id in needing - {"OTHER", "UNKNOWN"}:
-        assert "裁定" in terms[enum_id]["zh_desc"], f"{enum_id} zh_desc hides the open question"
-        assert "ruling" in terms[enum_id]["en_desc"], f"{enum_id} en_desc hides the open question"
+    ruled = {e for e, v in terms.items() if v["desc_source"].startswith("ruled:")}
+    assert ruled == RULED_TERMS
+    still_open = {e for e, v in terms.items() if v["desc_source"] == "drafted:needs-project-decision"}
+    assert still_open == set(), f"these were ruled on but reverted: {sorted(still_open)}"
+
+
+def test_ruled_descriptions_no_longer_hedge():
+    """The old wording deferred the call; the settled wording must state it."""
+    terms = load_terms()
+    for enum_id in RULED_TERMS:
+        assert "需项目裁定" not in terms[enum_id]["zh_desc"], f"{enum_id} zh_desc still defers the call"
+        assert "needs a project ruling" not in terms[enum_id]["en_desc"], f"{enum_id} en_desc still defers the call"
+
+
+def test_each_ruling_is_recorded_in_the_glossary_generator():
+    """GLOSSARY_REVIEW.md must explain every ruling, not just flag it."""
+    spec = importlib.util.spec_from_file_location(
+        "build_glossary_review", ROOT / "scripts/build_glossary_review.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert set(module.RULINGS) == RULED_TERMS
+
+
+def test_same_named_technique_and_role_pairs_state_they_are_not_linked():
+    """The pairs are the whole reason the ruling was needed."""
+    terms = load_terms()
+    for technique, role in (
+        ("BASS_LINE", "BASS"),
+        ("COUNTERPOINT", "COUNTER_MELODY"),
+        ("ORNAMENT_FIGURE", "ORNAMENT"),
+        ("FILL", "FILL_TRANSITION"),
+    ):
+        zh = terms[technique]["zh_desc"]
+        en = terms[technique]["en_desc"]
+        assert role in zh and role in en, f"{technique} does not name its role counterpart"
+        assert "不联动" in zh, f"{technique} zh_desc omits the not-linked rule"
+        assert "not linked" in en, f"{technique} en_desc omits the not-linked rule"
 
 
 def test_missing_description_still_degrades_gracefully(monkeypatch):
@@ -172,6 +212,26 @@ def test_stored_annotation_contains_only_canonical_enum_ids():
         assert handoff["handoff_type"] in HANDOFF_TYPES
 
 
+def _guideline_label_bullets(heading: str) -> set[str]:
+    """Enum ids bulleted directly under a heading, before any subsection."""
+    import re
+
+    text = (ROOT / "notes/annotation_guideline.md").read_text(encoding="utf-8")
+    section = text.split(f"\n## {heading}\n", 1)[1]
+    section = re.split(r"\n#{2,3} ", section, maxsplit=1)[0]
+    return set(re.findall(r"^- `([A-Z_]+)`", section, flags=re.MULTILINE))
+
+
+def test_guideline_role_list_matches_the_enum():
+    """The guideline went stale once by drifting from constants.py."""
+    assert _guideline_label_bullets("Role Labels") == set(ROLES)
+
+
+def test_guideline_technique_list_matches_the_enum():
+    """It previously listed REPEATED_PATTERN, ORNAMENTAL_FIGURE and friends."""
+    assert _guideline_label_bullets("Technique Labels") == set(TECHNIQUES)
+
+
 # ------------------------------------------------------ consistency view 4.5
 
 
@@ -188,6 +248,55 @@ def test_explain_falls_back_for_unknown_code():
     result = explain({"code": "NOT_A_REAL_CODE", "message": "x"}, lang="en")
     assert "NOT_A_REAL_CODE" in result["message"]
     assert not result["message"].startswith("⟨")
+
+
+# ------------------------------------------- rulings enforced in consistency
+
+
+def _example_with_voice(**voice_overrides) -> dict:
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data["segments"][0]["voices"][0].update(voice_overrides)
+    return data
+
+
+def _codes(report: dict) -> set[str]:
+    return {w["code"] for w in report["warnings"]} | {e["code"] for e in report["errors"]}
+
+
+def test_other_without_notes_is_flagged():
+    report = check_annotation_consistency(_example_with_voice(techniques=["OTHER"], notes=None))
+    assert "TECHNIQUE_OTHER_WITHOUT_NOTES" in _codes(report)
+
+
+def test_other_with_notes_is_accepted():
+    report = check_annotation_consistency(
+        _example_with_voice(techniques=["OTHER"], notes="right hand strums the chord like a guitar")
+    )
+    assert "TECHNIQUE_OTHER_WITHOUT_NOTES" not in _codes(report)
+
+
+def test_whitespace_only_notes_do_not_satisfy_other():
+    report = check_annotation_consistency(_example_with_voice(techniques=["OTHER"], notes="   \n"))
+    assert "TECHNIQUE_OTHER_WITHOUT_NOTES" in _codes(report)
+
+
+def test_unknown_alongside_a_recognised_technique_is_flagged():
+    report = check_annotation_consistency(_example_with_voice(techniques=["ARPEGGIO", "UNKNOWN"]))
+    assert "TECHNIQUE_UNKNOWN_NOT_EXCLUSIVE" in _codes(report)
+
+
+def test_unknown_on_its_own_is_accepted():
+    report = check_annotation_consistency(_example_with_voice(techniques=["UNKNOWN"], notes=None))
+    assert "TECHNIQUE_UNKNOWN_NOT_EXCLUSIVE" not in _codes(report)
+
+
+def test_the_two_rulings_are_warnings_not_errors():
+    """They are annotation-quality rules; the draft must still be saveable."""
+    report = check_annotation_consistency(
+        _example_with_voice(techniques=["ARPEGGIO", "UNKNOWN", "OTHER"], notes=None)
+    )
+    assert {"TECHNIQUE_OTHER_WITHOUT_NOTES", "TECHNIQUE_UNKNOWN_NOT_EXCLUSIVE"} <= _codes(report)
+    assert report["ok"], "a rule-of-thumb violation must not block saving a draft"
 
 
 # ---------------------------------------------------------------- autosave 5.3

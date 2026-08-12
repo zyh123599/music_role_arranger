@@ -44,9 +44,9 @@
   "INNER_VOICE": {
     "zh_label": "内声部",
     "en_label": "Inner Voice",
-    "zh_desc": "在音区上位于最高声部与低音声部之间的声部流，承担和声或线条材料，但不是当前的主旋律。它与 ACCOMPANIMENT、COUNTER_MELODY 的边界需项目裁定。",
-    "en_desc": "A voice stream lying in register between the top voice and the bass, carrying harmonic or linear material without being the current primary melody. Its boundary against ACCOMPANIMENT and COUNTER_MELODY needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "在音区上位于最高声部与低音声部之间的声部流。本项目将它定为剩余类，按顺序判断：① 有独立、可唱的旋律轮廓 → COUNTER_MELODY；② 纯和声或节奏性支撑 → ACCOMPANIMENT；③ 两者都不成立，才标 INNER_VOICE。",
+    "en_desc": "A voice stream lying in register between the top voice and the bass. This project treats it as a residual category, decided in order: (1) an independent, singable melodic contour makes it COUNTER_MELODY; (2) purely harmonic or rhythmic support makes it ACCOMPANIMENT; (3) only when neither holds is it INNER_VOICE.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "AMBIGUOUS_NONE": {
     "zh_label": "歧义 / 无主旋律",
@@ -73,9 +73,9 @@
   "BROKEN_CHORD": {
     "zh_label": "分解和弦",
     "en_label": "Broken Chord",
-    "zh_desc": "和弦音在时间上被拆开，构成一个音区跨度较窄、随每个和声反复出现的固定音型。与 ARPEGGIO 的分界（跨度与是否连续展开）需项目裁定。",
-    "en_desc": "A chord separated in time into a fixed figuration of narrow span, repeated under each harmony. Where it ends and ARPEGGIO begins needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "和弦音在时间上被拆开演奏。与 ARPEGGIO 的分界以「音型是否随每次和声更替而原样反复」为主判据，音区跨度（不超过一个八度）为辅助判据；单向连续展开、跨度超过一个八度且不逐和声反复的，标 ARPEGGIO。能认出更具体的 ALBERTI_BASS 时优先标后者。",
+    "en_desc": "Chord tones played apart in time. The boundary against ARPEGGIO is decided primarily by whether the figure repeats unchanged under each successive harmony, with register span (one octave or less) as a secondary cue; a figure unfolding continuously in one direction, spanning more than an octave and not repeating per harmony is ARPEGGIO. Prefer the more specific ALBERTI_BASS where it applies.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "BLOCK_CHORD": {
     "zh_label": "柱式和弦",
@@ -129,30 +129,30 @@
   "BASS_LINE": {
     "zh_label": "低音线条",
     "en_label": "Bass Line",
-    "zh_desc": "最低声部中具有旋律轮廓的线条，勾勒和声根音与低音走向。它描述写法；对应的功能判断请用角色 BASS。二者的分工需项目裁定。",
-    "en_desc": "A melodically shaped lowest line outlining harmonic roots and bass motion. It describes the writing; the functional call belongs to the BASS role. The division of labour needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "最低声部中具有旋律轮廓的线条，勾勒和声根音与低音走向。它只描述写法，功能判断由角色 BASS 承担。技法与同名角色不联动：标了 BASS_LINE 不必同时标 BASS，反之亦然。",
+    "en_desc": "A melodically shaped lowest line outlining harmonic roots and bass motion. It describes the writing only; the functional call is carried by the BASS role. A technique and its same-named role are not linked: labelling BASS_LINE does not require labelling BASS, nor the reverse.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "COUNTERPOINT": {
     "zh_label": "对位",
     "en_label": "Counterpoint",
-    "zh_desc": "两条或以上在节奏与旋律上相互独立的线条同时进行。它描述写法；对应的功能判断请用角色 COUNTER_MELODY。二者的分工需项目裁定。",
-    "en_desc": "Two or more lines sounding together while staying rhythmically and melodically independent. It describes the writing; the functional call belongs to the COUNTER_MELODY role. The division of labour needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "两条或以上在节奏与旋律上相互独立的线条同时进行。它只描述写法，功能判断由角色 COUNTER_MELODY 承担。技法与同名角色不联动：一个 role 为 PRIMARY_MELODY 的声部同样可以带 COUNTERPOINT 技法。",
+    "en_desc": "Two or more lines sounding together while staying rhythmically and melodically independent. It describes the writing only; the functional call is carried by the COUNTER_MELODY role. A technique and its same-named role are not linked: a voice whose role is PRIMARY_MELODY may still carry the COUNTERPOINT technique.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "ORNAMENT_FIGURE": {
     "zh_label": "装饰音型",
     "en_label": "Ornament Figure",
-    "zh_desc": "依附于结构音的短小装饰音型，如颤音、波音、回音、倚音。它描述写法；对应的功能判断请用角色 ORNAMENT。二者的分工需项目裁定。",
-    "en_desc": "A short decorative figure attached to a structural note: trill, mordent, turn, grace notes. It describes the writing; the functional call belongs to the ORNAMENT role. The division of labour needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "依附于结构音的短小装饰音型，如颤音、波音、回音、倚音。它只描述写法，功能判断由角色 ORNAMENT 承担。技法与同名角色不联动：标了 ORNAMENT_FIGURE 不必同时标 ORNAMENT，反之亦然。",
+    "en_desc": "A short decorative figure attached to a structural note: trill, mordent, turn, grace notes. It describes the writing only; the functional call is carried by the ORNAMENT role. A technique and its same-named role are not linked: labelling ORNAMENT_FIGURE does not require labelling ORNAMENT, nor the reverse.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "FILL": {
     "zh_label": "填充",
     "en_label": "Fill",
-    "zh_desc": "在主线条休止的空隙里填入的短小音型，常出现在乐句末尾。它描述写法；对应的功能判断请用角色 FILL_TRANSITION。二者的分工需项目裁定。",
-    "en_desc": "A short gesture filling a gap where the main line rests, typically at the end of a phrase. It describes the writing; the functional call belongs to the FILL_TRANSITION role. The division of labour needs a project ruling.",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "在主线条休止的空隙里填入的短小音型，常出现在乐句末尾。它只描述写法，功能判断由角色 FILL_TRANSITION 承担。技法与同名角色不联动：标了 FILL 不必同时标 FILL_TRANSITION，反之亦然。",
+    "en_desc": "A short gesture filling a gap where the main line rests, typically at the end of a phrase. It describes the writing only; the functional call is carried by the FILL_TRANSITION role. A technique and its same-named role are not linked: labelling FILL does not require labelling FILL_TRANSITION, nor the reverse.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "CADENTIAL_FIGURE": {
     "zh_label": "终止式音型",
@@ -171,16 +171,16 @@
   "OTHER": {
     "zh_label": "其他",
     "en_label": "Other",
-    "zh_desc": "可以明确辨认、但本表任何一项都不覆盖的写法。请在 notes 中描述。与 UNKNOWN 的区别：OTHER 是「认得出，但没有对应标签」。",
-    "en_desc": "A technique you can clearly identify but which no label in this list covers. Describe it in the notes. Unlike UNKNOWN, OTHER means \"recognised, but unlisted\".",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "可以明确辨认、但本表任何一项都不覆盖的写法。与 UNKNOWN 的区别：OTHER 是「认得出，但没有对应标签」。选了 OTHER 必须在备注里写明是什么写法，否则它与 UNKNOWN 无从区分，日后扩充枚举时也无法回溯。",
+    "en_desc": "A technique you can clearly identify but which no label in this list covers. Unlike UNKNOWN, OTHER means \"recognised, but unlisted\". Choosing OTHER requires describing the technique in the notes; without that it cannot be told apart from UNKNOWN and cannot be revisited when the enum is extended.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
   "UNKNOWN": {
     "zh_label": "未知",
     "en_label": "Unknown",
-    "zh_desc": "无法判断写法时的默认值。与 OTHER 的区别：UNKNOWN 是「看不出来」。",
-    "en_desc": "The default when the technique cannot be determined. Unlike OTHER, UNKNOWN means \"could not tell\".",
-    "desc_source": "drafted:needs-project-decision"
+    "zh_desc": "无法判断写法时的默认值。与 OTHER 的区别：UNKNOWN 是「看不出来」。UNKNOWN 在技法列表中必须独占：选了它就不能再同时选其他技法。",
+    "en_desc": "The default when the technique cannot be determined. Unlike OTHER, UNKNOWN means \"could not tell\". UNKNOWN must stand alone in the technique list: once selected, no other technique may be selected alongside it.",
+    "desc_source": "ruled:project-decision-2026-08-12"
   },
 
   "DIRECT": {
