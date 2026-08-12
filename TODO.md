@@ -5,10 +5,16 @@ UI/UX wrapper work and falls under the task's "范围外" list or its redlines.
 
 ## Terminology (blocks Gold quality, not this task)
 
-- **19 of 31 enums have no authoritative definition.** All 18 techniques plus
-  `INNER_VOICE`. `locales/terms.json` marks them `[?]` and the UI says
-  "awaiting definition" instead of inventing musicology. Someone with the
-  domain call needs to write these. See `GLOSSARY_REVIEW.md`.
+- **8 of 31 enums need a project ruling, not a dictionary.** All 31 now carry a
+  description, but `locales/terms.json` records where each one came from:
+  12 extracted from project docs, 11 drafted from standard theory, and 8
+  (`BROKEN_CHORD`, `BASS_LINE`, `COUNTERPOINT`, `ORNAMENT_FIGURE`, `FILL`,
+  `INNER_VOICE`, `OTHER`, `UNKNOWN`) whose boundaries depend on this project's
+  own taxonomy choices. Four of them are the same design question seen four
+  times: **technique describes the writing, role describes the function**
+  (`BASS_LINE`/`BASS`, `COUNTERPOINT`/`COUNTER_MELODY`,
+  `ORNAMENT_FIGURE`/`ORNAMENT`, `FILL`/`FILL_TRANSITION`). The drafts assume
+  that principle; confirming it is a domain decision. See `GLOSSARY_REVIEW.md`.
 - **`notes/annotation_guideline.md` is stale.** It is the only document that
   defines roles, yet it calls itself a Phase-0 draft and its technique list
   uses enum names that no longer exist (`REPEATED_PATTERN`,

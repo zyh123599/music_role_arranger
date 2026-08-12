@@ -1,7 +1,7 @@
 # 标注工具「中英双语 + 引导式」改造
 
-分支：`feat/i18n-guided-ux`（8 个 commit，基线 commit `6048773`）
-测试：**35 通过**（原有 14 全部保留通过 + 新增 21）
+分支：`feat/i18n-guided-ux`（10 个 commit，基线 commit `6048773`）
+测试：**39 通过**（原有 14 全部保留通过 + 新增 25）
 
 ---
 
@@ -27,17 +27,32 @@ query param 与仓库外的偏好文件恢复。
 
 ### 2. 术语与词表
 
-`schemas/` 下 5 个 JSON Schema 的枚举**不带任何 `description`**，因此描述只能
-从 notes 提取，实际可提取的是：
+`schemas/` 下 5 个 JSON Schema 的枚举**不带任何 `description`**，因此没有任何
+定义能直接从 schema 提取。文档里实际可提取的只有：
 
 - 角色 8 个中的 7 个 ← `notes/annotation_guideline.md`（英文原文）
 - 交接 5 个全部 ← `notes/first_annotation_protocol.md`（中文原文）
 - 技法 **0/18**（各文档只列举、不定义）
 
-按任务「不要自行编造音乐学定义」的要求，**19 条描述填 `[?]`**（18 技法 +
-`INNER_VOICE`），UI 显示「暂无权威定义，待人工补充」。标签译名由工具起草，
-全部标为待审。`GLOSSARY_REVIEW.md` 由 `scripts/build_glossary_review.py` 从
-`constants.py` 生成，枚举列表不会与代码漂移。
+初版按「不要自行编造音乐学定义」把 19 条填为 `[?]`。**后经指示补齐全部 31 条
+描述**，并为每条增加 `desc_source` 字段以保证来源可追溯，不让草稿伪装成权威定义：
+
+| 来源 | 条数 | 含义 |
+|---|---|---|
+| `extracted:<文档>` | 12 | 原文见对应文件，可直接采信 |
+| `drafted:standard-theory` | 11 | 通用乐理常识，工具起草待审 |
+| `drafted:needs-project-decision` | 8 | **边界取决于本项目取舍，须人工裁决** |
+
+需裁决的 8 条是 `BROKEN_CHORD`、`BASS_LINE`、`COUNTERPOINT`、`ORNAMENT_FIGURE`、
+`FILL`、`INNER_VOICE`、`OTHER`、`UNKNOWN`。其中四条是同一个设计问题的四个面
+（技法 `BASS_LINE`/`COUNTERPOINT`/`ORNAMENT_FIGURE`/`FILL` 与同名角色的分工），
+草稿按「**技法描述写法、角色描述功能**」的原则起草，但该原则本身需要确认。
+
+`GLOSSARY_REVIEW.md` 由 `scripts/build_glossary_review.py` 从 `constants.py` 与
+`terms.json` 生成，枚举列表与来源标记均不会与代码漂移。测试
+`test_extracted_definitions_really_appear_in_the_cited_document` 会**逐条回到所引
+文档里核对原文**，因此一条工具起草的定义无法悄悄获得 `extracted:` 的来源标记
+（已用变异验证：把 `ARPEGGIO` 谎标为 extracted，测试立即失败）。
 
 ### 3. 引导式流程
 
@@ -102,10 +117,10 @@ query param 与仓库外的偏好文件恢复。
 |---|---|---|---|
 | 1 | 切换语言即时生效，刷新后保持 | ✅ PASS | `test_app_runs_without_exception_in_each_language` 断言渲染标题等于对应 locale；另以全新 session（不设 `session_state`）启动，语言从偏好文件恢复为 `en` |
 | 2 | 用内置示例走完向导，≤10 分钟存出第一份 draft | ✅ PASS | 脚本化驱动 13 步，**2.9 秒**完成并存出 schema 合法的 draft（步骤见下） |
-| 3 | 全部测试通过（原 14 + 新增） | ✅ PASS | `pytest -q` → **35 passed**；单独跑原两套 → 14 passed |
+| 3 | 全部测试通过（原 14 + 新增） | ✅ PASS | `pytest -q` → **39 passed**；单独跑原两套 → 14 passed |
 | 4 | 导出产物与改造前 diff 为空（时间戳除外） | ✅ PASS | 改动前抓基线，改动后重跑 gold/gpt_assisted/silver，6 个文件逐一 `identical` |
 | 5 | 断网环境下应用可完整运行 | ✅ PASS | 导入后封锁 `socket.connect`/`create_connection`/`getaddrinfo`，清空渲染缓存；app 在 zh/en 均正常启动，试听离线现渲染成功 |
-| 6 | `GLOSSARY_REVIEW.md` 已生成，待审条目清晰标记 | ✅ PASS | 31 行对照表；19 条标 `❓ 无权威定义`，并单列「待补充定义的条目」 |
+| 6 | `GLOSSARY_REVIEW.md` 已生成，待审条目清晰标记 | ✅ PASS | 31 行对照表；12 条标 ✅ 提取自文档、11 条标 ✏️ 通用乐理待审、8 条标 ⚠️ 需项目裁决，并单列「需要你裁决的条目」 |
 | — | 无残留硬编码用户可见字符串 | ✅ PASS | `scripts/check_ui_strings.py` → 0 违规；并以「植入违规」样例反向验证扫描器确实会报错 |
 
 ### 验收 #2 的实际操作步骤（PR 证据）
@@ -157,15 +172,15 @@ query param 与仓库外的偏好文件恢复。
 
 ## 五、交付物清单
 
-- 分支 `feat/i18n-guided-ux`，8 个单一目的 commit
+- 分支 `feat/i18n-guided-ux`，10 个单一目的 commit
 - `locales/zh.json`、`locales/en.json`、`locales/terms.json`
 - `GLOSSARY_REVIEW.md`（生成器：`scripts/build_glossary_review.py`）
-- `tests/test_i18n_and_ui.py`（21 个新测试）
+- `tests/test_i18n_and_ui.py`（25 个新测试）
 - `scripts/check_ui_strings.py`（残留字符串扫描）
 - `CHANGES.md`（本文件）、`TODO.md`（范围外发现）
 
 ## 六、需要人工接手的事
 
-`GLOSSARY_REVIEW.md` 中 **19 条术语缺权威定义**，且全部中英译名为工具起草。
-这些是标注质量的前置条件，但补写定义属于领域判断，不在本任务范围。
-其余范围外发现见 `TODO.md`。
+`GLOSSARY_REVIEW.md` 中 **8 条术语的边界需要你裁决**（见该文件「需要你裁决的条目」
+一节），另有 11 条通用乐理定义与全部 31 条中英译名为工具起草、待你审定。
+这些是标注质量的前置条件。其余范围外发现见 `TODO.md`。
